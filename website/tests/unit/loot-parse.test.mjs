@@ -138,3 +138,60 @@ test("errors: duplicate (two sessions pasted)", () => {
   assert.equal(r.error, "duplicate");
   assert.equal(r.name, "Eternal Oblivion");
 });
+
+// ---- Review round 1 ----
+const lineErr = (r, text) => { assert.equal(r.ok, false); assert.equal(r.error, "line"); if (text) assert.equal(r.text, text); return r; };
+
+test("stray indent on a name in a flat text is an error, not a merge", () => {
+  const text = plan.replace("Balance: 107,200\n", "").replace("\nBhaen", "\n Bhaen");
+  lineErr(parseAnalyser(text), "Bhaen");
+});
+
+test("repeated key in a member or in the header is an error", () => {
+  const member = readme.replace("    Supplies: 43,999", "    Supplies: 43,999\n    Loot: 5");
+  assert.equal(lineErr(parseAnalyser(member), "Loot: 5").line, 10);
+  const head = readme.replace("Supplies: 78,302", "Supplies: 78,302\nBalance: 36,005");
+  lineErr(parseAnalyser(head), "Balance: 36,005");
+});
+
+test("duplicate names compare case-insensitively", () => {
+  const r = parseAnalyser(readme.replace("Bubble", "eternal oblivion"));
+  assert.equal(r.error, "duplicate");
+});
+
+test("two leaders and empty names are errors", () => {
+  const two = readme.replace("Bubble", "Bubble (Leader)");
+  assert.equal(lineErr(parseAnalyser(two), "Bubble (Leader)").line, 13);
+  lineErr(parseAnalyser(readme.replace("Bubble", "(Leader)")), "(Leader)");
+});
+
+test("zero-width characters are removed everywhere", () => {
+  const r = parseAnalyser(readme.replace("Bubble", "Bub\u200Bble\u2060").replace("Loot: 111,370", "Loot: 111,\u200B370"));
+  assert.equal(r.ok, true);
+  assert.equal(r.members[1].name, "Bubble");
+  assert.equal(r.members[1].loot, 111370);
+});
+
+test("prototype keys are plain data", () => {
+  assert.equal(parseAnalyser(readme.replace("Market", "constructor")).lootType, null);
+  assert.equal(parseAnalyser(readme.replace("Loot Type: Market", "constructor: 5\nLoot Type: toString")).lootType, null);
+  const r = parseAnalyser(readme.replace("    Damage: 267,928", "    constructor: 5\n    __proto__: 7\n    Damage: 267,928"));
+  assert.equal(r.ok, true);
+  assert.equal(r.members[0].damage, 267928);
+  assert.equal(parseAnalyser(readme.replace("Eternal Oblivion", "constructor")).ok, true);
+});
+
+test("source has no literal invisible characters", () => {
+  const src = readFileSync(path.join(website, "src", "js", "loot.js"), "utf8");
+  assert.equal(/[\u00A0\u200B-\u200D\u2060\u202F\uFEFF]/.test(src), false);
+});
+
+test("digit cap and non-negative Loot/Supplies", () => {
+  lineErr(parseAnalyser(readme.replace("Loot: 111,370", "Loot: 1,234,567,890,123,456")), "Loot: 1,234,567,890,123,456");
+  lineErr(parseAnalyser(readme.replace("Balance: 77,067", "Balance: 1234567890123456")));
+  lineErr(parseAnalyser(readme.replace("Loot: 111,370", "Loot: -111,370")), "Loot: -111,370");
+  lineErr(parseAnalyser(readme.replace("Supplies: 34,303", "Supplies: -34,303")), "Supplies: -34,303");
+  assert.equal(parseAnalyser(readme).members[0].balance, -41062); // negative Balance still fine
+  const fifteen = ["Eve", " Loot: 999,999,999,999,999", " Supplies: 0", " Balance: 999,999,999,999,999"].join("\n");
+  assert.equal(parseAnalyser(fifteen).members[0].loot, 999999999999999);
+});
