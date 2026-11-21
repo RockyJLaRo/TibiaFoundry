@@ -1278,7 +1278,9 @@
         "staminaTibiapal": "nur die Regenerationszeit, ohne die 10 Minuten nach dem Ausloggen",
         "blessingsTibiapal": "auf Tausend Gold gerundet; unter Level 30 nicht verwendet, dort zeigt er negative Preise",
         "statsGuildstats": "nur Trefferpunkte und Mana; seine Tragkraft stammt von vor dem Update vom Oktober 2025",
-        "newsTibiaroute": "TibiaRoutes Kopie der CipSoft-Nachricht vom 15. Oktober 2025"
+        "newsTibiaroute": "TibiaRoutes Kopie der CipSoft-Nachricht vom 15. Oktober 2025",
+        "lootTibiamaps": "übrige Münzen aus der Rundung können bei anderen Spielern landen",
+        "lootTibiaxplorer": "rundet den Anteil auf die nächste Münze, daher können übrige Münzen bei anderen Spielern landen"
       }
     },
     "experience": {
@@ -1367,6 +1369,11 @@
       },
       "rule": {
         "characterStats": "Ab Level 1 hat jeder Charakter 150 Trefferpunkte, 55 Mana und 600 oz Tragkraft und gewinnt bis Level 8 pro Level 5 Trefferpunkte, 5 Mana und 10 oz, also 185 / 90 / 670 auf Level 8. Jedes Level nach Level 8 bringt den Gewinn der Berufung (Trefferpunkte / Mana / Tragkraft): ohne Berufung 5 / 5 / 10, Ritter 15 / 5 / 25, Paladin 10 / 15 / 20, Zauberer und Druide 5 / 30 / 10, Mönch 10 / 10 / 25. Vorausgesetzt ist, dass die Berufung auf Level 8 gewählt wurde. Beispiel, Ritter auf Level 100: Trefferpunkte 185 + 15 × 92 = 1.565, Mana 90 + 5 × 92 = 550, Tragkraft 670 + 25 × 92 = 2.970."
+      }
+    },
+    "loot": {
+      "rule": {
+        "lootSplit": "Fairer Anteil = Gesamtbilanz ÷ Anzahl der Spieler, abgerundet auf ganze Goldmünzen; die übrigen Münzen gehen einzeln an die Spieler mit der höchsten Bilanz (bei Gleichstand an den zuerst aufgeführten). Es sind die wenigsten Überweisungen, mit denen jeder Spieler genau seinen Anteil erhält."
       }
     },
     "vocation": {

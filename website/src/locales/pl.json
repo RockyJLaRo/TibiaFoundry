@@ -1270,7 +1270,9 @@
         "staminaTibiapal": "tylko czas regeneracji, bez 10 minut po wylogowaniu",
         "blessingsTibiapal": "zaokrąglone do tysięcy złota; nieużywane poniżej poziomu 30, gdzie pokazuje ujemne ceny",
         "statsGuildstats": "tylko punkty życia i mana; jego udźwig pochodzi sprzed aktualizacji z października 2025",
-        "newsTibiaroute": "kopia wiadomości CipSoftu z 15 października 2025 na TibiaRoute"
+        "newsTibiaroute": "kopia wiadomości CipSoftu z 15 października 2025 na TibiaRoute",
+        "lootTibiamaps": "pozostałe po zaokrągleniu monety mogą trafić do innych graczy",
+        "lootTibiaxplorer": "zaokrągla udział do najbliższej monety, więc pozostałe monety mogą trafić do innych graczy"
       }
     },
     "experience": {
@@ -1359,6 +1361,11 @@
       },
       "rule": {
         "characterStats": "Od poziomu 1 każda postać ma 150 punktów życia, 55 many i 600 oz udźwigu, a do poziomu 8 zyskuje na poziom 5 punktów życia, 5 many i 10 oz, czyli 185 / 90 / 670 na poziomie 8. Każdy poziom po ósmym dodaje przyrost profesji (życie / mana / udźwig): bez profesji 5 / 5 / 10, Knight 15 / 5 / 25, Paladin 10 / 15 / 20, Sorcerer i Druid 5 / 30 / 10, Monk 10 / 10 / 25. Zakładamy, że profesję wybrano na poziomie 8. Przykład, Knight na poziomie 100: życie 185 + 15 × 92 = 1565, mana 90 + 5 × 92 = 550, udźwig 670 + 25 × 92 = 2970."
+      }
+    },
+    "loot": {
+      "rule": {
+        "lootSplit": "Uczciwy udział = łączny bilans ÷ liczba graczy, zaokrąglony w dół do pełnych sztuk złota; pozostałe monety trafiają po jednej do graczy z najwyższym bilansem (przy remisie do tego, który jest wyżej na liście). Przelewów jest najmniej, ile trzeba, by każdy gracz miał dokładnie swój udział."
       }
     },
     "vocation": {

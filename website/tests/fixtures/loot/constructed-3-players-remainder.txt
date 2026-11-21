@@ -1,0 +1,25 @@
+# Constructed for TibiaFoundry (invented characters, 3 players, total leaves a remainder of 1, tab indent), 2026-11-21
+Session data: From 2026-11-20, 18:02:11 to 2026-11-20, 19:14:40
+Session: 01:12h
+Loot Type: Market
+Loot: 716,249
+Supplies: 354,667
+Balance: 361,582
+Aldric Thornvale (Leader)
+	Loot: 412,385
+	Supplies: 120,450
+	Balance: 291,935
+	Damage: 1,820,455
+	Healing: 310,221
+Mirela Duskfen
+	Loot: 98,120
+	Supplies: 145,302
+	Balance: -47,182
+	Damage: 954,110
+	Healing: 1,402,877
+Corvin Ashglade
+	Loot: 205,744
+	Supplies: 88,915
+	Balance: 116,829
+	Damage: 2,210,334
+	Healing: 120,540

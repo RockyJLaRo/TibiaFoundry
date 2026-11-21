@@ -1,0 +1,67 @@
+# Constructed for TibiaFoundry (invented characters, 10 players, remainder, 4-space indent), 2026-11-21
+Session data: From 2026-11-17, 19:44:02 to 2026-11-17, 22:46:30
+Session: 03:02h
+Loot Type: Market
+Loot: 2,549,187
+Supplies: 1,704,633
+Balance: 844,554
+Brisk Tallowmere (Leader)
+    Loot: 812,400
+    Supplies: 301,250
+    Balance: 511,150
+    Damage: 5,120,330
+    Healing: 1,200,450
+Cadoc Fenlight
+    Loot: 45,120
+    Supplies: 198,700
+    Balance: -153,580
+    Damage: 3,305,120
+    Healing: 2,900,110
+Dorrel Kestwick
+    Loot: 377,905
+    Supplies: 120,000
+    Balance: 257,905
+    Damage: 4,870,221
+    Healing: 405,330
+Elowen Sparrowhame
+    Loot: 0
+    Supplies: 64,330
+    Balance: -64,330
+    Damage: 1,205,008
+    Healing: 3,310,221
+Garrick Pellmoor
+    Loot: 251,777
+    Supplies: 251,000
+    Balance: 777
+    Damage: 4,012,450
+    Healing: 380,120
+Hesper Quillon
+    Loot: 99,999
+    Supplies: 143,210
+    Balance: -43,211
+    Damage: 2,990,101
+    Healing: 1,880,432
+Ivo Marrowgate
+    Loot: 610,042
+    Supplies: 98,765
+    Balance: 511,277
+    Damage: 5,508,120
+    Healing: 220,019
+Jessamy Thorncliff
+    Loot: 23,456
+    Supplies: 310,000
+    Balance: -286,544
+    Damage: 3,720,550
+    Healing: 2,450,001
+Kael Duncombe
+    Loot: 188,188
+    Supplies: 77,077
+    Balance: 111,111
+    Damage: 4,100,999
+    Healing: 512,330
+Lyra Ostwald
+    Loot: 140,300
+    Supplies: 140,301
+    Balance: -1
+    Damage: 3,001,223
+    Healing: 640,775

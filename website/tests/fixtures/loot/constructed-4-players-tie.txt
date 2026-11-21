@@ -1,0 +1,31 @@
+# Constructed for TibiaFoundry (invented characters, 4 players, two equal top balances and a remainder of 1, tab indent), 2026-11-21
+Session data: From 2026-11-21, 09:10:00 to 2026-11-21, 09:45:12
+Session: 00:35h
+Loot Type: Market
+Loot: 483,501
+Supplies: 183,500
+Balance: 300,001
+Sorrel Wyke (Leader)
+	Loot: 160,000
+	Supplies: 60,000
+	Balance: 100,000
+	Damage: 902,110
+	Healing: 150,220
+Tamsin Gale
+	Loot: 145,500
+	Supplies: 45,500
+	Balance: 100,000
+	Damage: 880,345
+	Healing: 301,005
+Varek Dunholm
+	Loot: 90,001
+	Supplies: 40,000
+	Balance: 50,001
+	Damage: 640,120
+	Healing: 87,210
+Wynn Abberley
+	Loot: 88,000
+	Supplies: 38,000
+	Balance: 50,000
+	Damage: 710,004
+	Healing: 560,440

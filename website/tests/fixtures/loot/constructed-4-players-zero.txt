@@ -1,0 +1,31 @@
+# Constructed for TibiaFoundry (invented characters, 4 players, one zero balance, 4-space indent), 2026-11-21
+Session data: From 2026-11-19, 21:30:05 to 2026-11-19, 22:18:52
+Session: 00:48h
+Loot Type: Market
+Loot: 425,960
+Supplies: 243,560
+Balance: 182,400
+Brannoc Velt
+    Loot: 230,500
+    Supplies: 80,500
+    Balance: 150,000
+    Damage: 1,102,300
+    Healing: 220,410
+Sela Quorrin (Leader)
+    Loot: 64,210
+    Supplies: 64,210
+    Balance: 0
+    Damage: 512,004
+    Healing: 980,112
+Tavish Oakmere
+    Loot: 12,350
+    Supplies: 42,750
+    Balance: -30,400
+    Damage: 730,515
+    Healing: 45,021
+Ulma Rensk
+    Loot: 118,900
+    Supplies: 56,100
+    Balance: 62,800
+    Damage: 1,310,777
+    Healing: 301,999

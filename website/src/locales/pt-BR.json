@@ -1276,7 +1276,9 @@
         "staminaTibiapal": "só o tempo de regeneração, sem os 10 minutos após o logout",
         "blessingsTibiapal": "arredondado para milhares de gold; não usado abaixo do nível 30, onde mostra preços negativos",
         "statsGuildstats": "só pontos de vida e mana; a capacidade dele é de antes da atualização de outubro de 2025",
-        "newsTibiaroute": "cópia do TibiaRoute da notícia da CipSoft de 15 de outubro de 2025"
+        "newsTibiaroute": "cópia do TibiaRoute da notícia da CipSoft de 15 de outubro de 2025",
+        "lootTibiamaps": "as moedas que sobram do arredondamento podem ficar com outros jogadores",
+        "lootTibiaxplorer": "arredonda a parte para a moeda mais próxima, então as moedas que sobram podem ficar com outros jogadores"
       }
     },
     "experience": {
@@ -1365,6 +1367,11 @@
       },
       "rule": {
         "characterStats": "Desde o nível 1 todo personagem tem 150 pontos de vida, 55 de mana e 600 oz de capacidade, e ganha 5 pontos de vida, 5 de mana e 10 oz por nível até o nível 8, ou seja, 185 / 90 / 670 no nível 8. Cada nível depois do 8 soma o ganho da vocação (vida / mana / capacidade): sem vocação 5 / 5 / 10, Knight 15 / 5 / 25, Paladin 10 / 15 / 20, Sorcerer e Druid 5 / 30 / 10, Monk 10 / 10 / 25. Pressupõe-se que a vocação foi escolhida no nível 8. Exemplo, Knight no nível 100: vida 185 + 15 × 92 = 1.565, mana 90 + 5 × 92 = 550, capacidade 670 + 25 × 92 = 2.970."
+      }
+    },
+    "loot": {
+      "rule": {
+        "lootSplit": "Parte justa = balanço total ÷ número de jogadores, arredondado para baixo em moedas de ouro inteiras; as moedas que sobram vão uma para cada jogador com o maior balanço (em caso de empate, para quem aparece primeiro). As transferências são as menos possíveis para deixar cada jogador com a sua parte."
       }
     },
     "vocation": {

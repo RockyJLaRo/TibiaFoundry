@@ -1,0 +1,43 @@
+# Constructed for TibiaFoundry (invented characters, 6 players, the fewest transfers (4) beat paying the largest debt first (5), tab indent), 2026-11-21
+Session data: From 2026-11-20, 12:00:31 to 2026-11-20, 13:05:44
+Session: 01:05h
+Loot Type: Market
+Loot: 1,244,951
+Supplies: 343,049
+Balance: 901,902
+Maelis Corrow (Leader)
+	Loot: 210,317
+	Supplies: 68,000
+	Balance: 142,317
+	Damage: 1,450,210
+	Healing: 330,145
+Nyle Barrowind
+	Loot: 230,000
+	Supplies: 73,683
+	Balance: 156,317
+	Damage: 1,622,014
+	Healing: 120,330
+Orla Fennimore
+	Loot: 201,317
+	Supplies: 53,000
+	Balance: 148,317
+	Damage: 1,210,987
+	Healing: 845,201
+Pell Garriston
+	Loot: 199,000
+	Supplies: 45,683
+	Balance: 153,317
+	Damage: 1,700,333
+	Healing: 99,102
+Quinna Holt
+	Loot: 214,000
+	Supplies: 59,683
+	Balance: 154,317
+	Damage: 1,388,420
+	Healing: 410,998
+Rusk Ellendrow
+	Loot: 190,317
+	Supplies: 43,000
+	Balance: 147,317
+	Damage: 1,504,776
+	Healing: 287,650

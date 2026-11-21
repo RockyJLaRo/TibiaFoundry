@@ -1264,6 +1264,435 @@
       ]
     },
     {
+      "id": "lootSplit",
+      "calc": "loot",
+      "rule": "calc.loot.rule.lootSplit",
+      "sources": [
+        {
+          "url": "https://tibiaplan.com/guides/tibia-loot-split/",
+          "kind": "calculator",
+          "read": "2026-11-21",
+          "note": "Loot split guide (updated May 2026), capture research/calc-tests/loot-tibiaplan-guide.json: fair share = total balance / number of players; a player above the share pays the difference, a player below receives it. Its sample Party Hunt Analyser text: 107,200 gp for 2 players = 53,600 each, Plutarrch pays Bhaen 16,300."
+        },
+        {
+          "url": "https://tibiamaps.io/tools/loot",
+          "kind": "calculator",
+          "read": "2026-11-21",
+          "label": "calc.how.label.lootTibiamaps",
+          "note": "Party Loot Splitter, captures research/calc-tests/loot-tibiamaps-*.json (each text pasted into the page's own field): same total, share (rounded down) and final amount per player for the README, parse-tibia-analyser, TibiaPlan, 3-player and 4-player (zero balance) texts and the 6-player text, where it needs 5 transfers instead of 4. In the 4-player tie, 5-player waste and 10-player texts its leftover coins end with other players (no player more than the leftover apart). It reads no players from texts without indentation; re-indented copies of the same lines were used for the TibiaPlan and 5-player texts."
+        },
+        {
+          "url": "https://www.tibiaxplorer.com/loot_splitter",
+          "kind": "calculator",
+          "read": "2026-11-21",
+          "label": "calc.how.label.lootTibiaxplorer",
+          "note": "Loot Splitter, captures research/calc-tests/loot-tibiaxplorer-*.json (each text pasted into the page's own field): same share and final amount per player for the TibiaPlan, 3-player, both 4-player texts and the 6-player text, where it needs 5 transfers instead of 4. It rounds the share to the nearest coin, so in the README, parse-tibia-analyser, 5-player waste and 10-player texts leftover coins end with other players (no player more than the leftover apart)."
+        }
+      ],
+      "tibiaVersion": "current as of 2026-11-21",
+      "checkedOn": "2026-11-21",
+      "tests": [
+        {
+          "in": {
+            "balances": [
+              -41062,
+              77067
+            ]
+          },
+          "out": {
+            "total": 36005,
+            "share": 18002,
+            "leftover": 1,
+            "final": [
+              18002,
+              18003
+            ],
+            "transfers": [
+              [
+                1,
+                0,
+                59064
+              ]
+            ],
+            "minimal": true
+          },
+          "from": "calculator:tibiamaps",
+          "cites": [
+            "share",
+            "final"
+          ]
+        },
+        {
+          "in": {
+            "balances": [
+              -332449,
+              9784
+            ]
+          },
+          "out": {
+            "total": -322665,
+            "share": -161333,
+            "leftover": 1,
+            "final": [
+              -161333,
+              -161332
+            ],
+            "transfers": [
+              [
+                1,
+                0,
+                171116
+              ]
+            ],
+            "minimal": true
+          },
+          "from": "calculator:tibiamaps",
+          "cites": [
+            "share",
+            "final"
+          ]
+        },
+        {
+          "in": {
+            "balances": [
+              69900,
+              37300
+            ]
+          },
+          "out": {
+            "total": 107200,
+            "share": 53600,
+            "leftover": 0,
+            "final": [
+              53600,
+              53600
+            ],
+            "transfers": [
+              [
+                0,
+                1,
+                16300
+              ]
+            ],
+            "minimal": true
+          },
+          "from": "calculator:tibiaplan",
+          "cites": [
+            "share",
+            "final"
+          ]
+        },
+        {
+          "in": {
+            "balances": [
+              291935,
+              -47182,
+              116829
+            ]
+          },
+          "out": {
+            "total": 361582,
+            "share": 120527,
+            "leftover": 1,
+            "final": [
+              120528,
+              120527,
+              120527
+            ],
+            "transfers": [
+              [
+                0,
+                1,
+                167709
+              ],
+              [
+                0,
+                2,
+                3698
+              ]
+            ],
+            "minimal": true
+          },
+          "from": "calculator:tibiaxplorer",
+          "cites": [
+            "share",
+            "final"
+          ]
+        },
+        {
+          "in": {
+            "balances": [
+              150000,
+              0,
+              -30400,
+              62800
+            ]
+          },
+          "out": {
+            "total": 182400,
+            "share": 45600,
+            "leftover": 0,
+            "final": [
+              45600,
+              45600,
+              45600,
+              45600
+            ],
+            "transfers": [
+              [
+                0,
+                1,
+                28400
+              ],
+              [
+                0,
+                2,
+                76000
+              ],
+              [
+                3,
+                1,
+                17200
+              ]
+            ],
+            "minimal": true
+          },
+          "from": "calculator:tibiamaps",
+          "cites": [
+            "share",
+            "final"
+          ]
+        },
+        {
+          "in": {
+            "balances": [
+              100000,
+              100000,
+              50001,
+              50000
+            ]
+          },
+          "out": {
+            "total": 300001,
+            "share": 75000,
+            "leftover": 1,
+            "final": [
+              75001,
+              75000,
+              75000,
+              75000
+            ],
+            "transfers": [
+              [
+                0,
+                2,
+                24999
+              ],
+              [
+                1,
+                3,
+                25000
+              ]
+            ],
+            "minimal": true
+          },
+          "from": "calculator:tibiaxplorer",
+          "cites": [
+            "share",
+            "final"
+          ]
+        },
+        {
+          "in": {
+            "balances": [
+              -120431,
+              -85002,
+              14250,
+              -230118,
+              -9876
+            ]
+          },
+          "out": {
+            "total": -431177,
+            "share": -86236,
+            "leftover": 3,
+            "final": [
+              -86236,
+              -86235,
+              -86235,
+              -86236,
+              -86235
+            ],
+            "transfers": [
+              [
+                1,
+                0,
+                1233
+              ],
+              [
+                2,
+                3,
+                100485
+              ],
+              [
+                4,
+                0,
+                32962
+              ],
+              [
+                4,
+                3,
+                43397
+              ]
+            ],
+            "minimal": true
+          },
+          "from": "calculator:tibiamaps",
+          "cites": [
+            "share"
+          ]
+        },
+        {
+          "in": {
+            "balances": [
+              142317,
+              156317,
+              148317,
+              153317,
+              154317,
+              147317
+            ]
+          },
+          "out": {
+            "total": 901902,
+            "share": 150317,
+            "leftover": 0,
+            "final": [
+              150317,
+              150317,
+              150317,
+              150317,
+              150317,
+              150317
+            ],
+            "transfers": [
+              [
+                1,
+                0,
+                6000
+              ],
+              [
+                3,
+                5,
+                3000
+              ],
+              [
+                4,
+                0,
+                2000
+              ],
+              [
+                4,
+                2,
+                2000
+              ]
+            ],
+            "minimal": true
+          },
+          "from": "calculator:tibiaxplorer",
+          "cites": [
+            "share",
+            "final"
+          ]
+        },
+        {
+          "in": {
+            "balances": [
+              511150,
+              -153580,
+              257905,
+              -64330,
+              777,
+              -43211,
+              511277,
+              -286544,
+              111111,
+              -1
+            ]
+          },
+          "out": {
+            "total": 844554,
+            "share": 84455,
+            "leftover": 4,
+            "final": [
+              84456,
+              84455,
+              84456,
+              84455,
+              84455,
+              84455,
+              84456,
+              84455,
+              84456,
+              84455
+            ],
+            "transfers": [
+              [
+                0,
+                1,
+                238035
+              ],
+              [
+                0,
+                3,
+                148785
+              ],
+              [
+                0,
+                4,
+                37895
+              ],
+              [
+                0,
+                9,
+                1979
+              ],
+              [
+                2,
+                4,
+                45783
+              ],
+              [
+                2,
+                5,
+                127666
+              ],
+              [
+                6,
+                7,
+                370999
+              ],
+              [
+                6,
+                9,
+                55822
+              ],
+              [
+                8,
+                9,
+                26655
+              ]
+            ],
+            "minimal": true
+          },
+          "from": "calculator:tibiamaps",
+          "cites": [
+            "share"
+          ]
+        }
+      ]
+    },
+    {
       "id": "nextServerSave",
       "calc": "today",
       "rule": "home.today.rule.nextServerSave",

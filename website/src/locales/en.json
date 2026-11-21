@@ -1211,7 +1211,9 @@
         "staminaTibiapal": "regeneration time only, without the 10-minute logout delay",
         "blessingsTibiapal": "rounded to thousands of gold; not used below level 30, where it shows negative prices",
         "statsGuildstats": "hit points and mana only; its capacity is from before the October 2025 update",
-        "newsTibiaroute": "TibiaRoute's copy of CipSoft's news of 15 October 2025"
+        "newsTibiaroute": "TibiaRoute's copy of CipSoft's news of 15 October 2025",
+        "lootTibiamaps": "leftover coins from the rounding can end with other players",
+        "lootTibiaxplorer": "rounds the share to the nearest coin, so leftover coins can end with other players"
       }
     },
     "experience": {
@@ -1300,6 +1302,11 @@
       },
       "rule": {
         "characterStats": "From level 1 every character has 150 hit points, 55 mana and 600 oz of capacity and gains 5 hit points, 5 mana and 10 oz per level up to level 8, so 185 / 90 / 670 at level 8. Each level after 8 adds the vocation's gain (hit points / mana / capacity): no vocation 5 / 5 / 10, knight 15 / 5 / 25, paladin 10 / 15 / 20, sorcerer and druid 5 / 30 / 10, monk 10 / 10 / 25. This assumes the vocation was chosen at level 8. Example, knight at level 100: hit points 185 + 15 × 92 = 1,565, mana 90 + 5 × 92 = 550, capacity 670 + 25 × 92 = 2,970."
+      }
+    },
+    "loot": {
+      "rule": {
+        "lootSplit": "Fair share = total balance ÷ number of players, rounded down to whole gold coins; the coins left over go one each to the players with the highest balances (on a tie, the one listed first). The transfers are the fewest that bring every player to their share."
       }
     },
     "vocation": {

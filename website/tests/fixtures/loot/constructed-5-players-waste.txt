@@ -1,0 +1,42 @@
+# Constructed for TibiaFoundry (invented characters, 5 players, waste hunt, remainder of 3, no indent with blank lines), 2026-11-21
+Session data: From 2026-11-18, 16:05:40 to 2026-11-18, 18:36:58
+Session: 02:31h
+Loot Type: Leader
+Loot: 257,614
+Supplies: 688,791
+Balance: -431,177
+
+Fenwick Larrow (Leader)
+Loot: 45,210
+Supplies: 165,641
+Balance: -120,431
+Damage: 3,210,554
+Healing: 880,120
+
+Ida Brackwater
+Loot: 30,998
+Supplies: 116,000
+Balance: -85,002
+Damage: 2,005,411
+Healing: 1,544,320
+
+Joss Hallin
+Loot: 98,400
+Supplies: 84,150
+Balance: 14,250
+Damage: 2,640,009
+Healing: 210,334
+
+Kestra Vane
+Loot: 22,882
+Supplies: 253,000
+Balance: -230,118
+Damage: 3,900,120
+Healing: 410,555
+
+Lorn Pikeholt
+Loot: 60,124
+Supplies: 70,000
+Balance: -9,876
+Damage: 1,785,200
+Healing: 99,871
