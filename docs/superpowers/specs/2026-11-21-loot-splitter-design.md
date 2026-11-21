@@ -47,8 +47,7 @@ same loss). It must be correct to the gold coin and use the fewest transfers.
   github.com/mbenitezm/tibia-party-session (README, 2 players, Market, 4-space indent) and
   github.com/ademilsonfp/parse-tibia-analyser (test/game-analyser.spec.ts, 2 players, waste hunt, tab indent, MIT);
   TibiaPlan guide (tibiaplan.com/guides/tibia-loot-split/, updated May 2026: current Loot Type options and layout).
-- Maths: fair share = total balance / players; surplus = balance − share; TibiaPlan guide and the official tibia.com
-  news that introduced the Party Hunt Analyser (tibia.com/news/?subtopic=newsarchive&id=5259).
+- Maths: fair share = total balance / players; surplus = balance − share; TibiaPlan guide.
 - tibia.com news 5259 could not be read on 2026-11-21 (Cloudflare human check); not cited — the maths is confirmed by
   the TibiaPlan guide and two independent splitters.
 - Verification: the published texts plus constructed texts in the same format (3–10 players, waste hunts, zero

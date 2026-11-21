@@ -1371,7 +1371,7 @@
     },
     "loot": {
       "rule": {
-        "lootSplit": "Parte justa = balanço total ÷ número de jogadores, arredondado para baixo em moedas de ouro inteiras; as moedas que sobram vão uma para cada um dos jogadores com os maiores balanços (em caso de empate, para quem aparece primeiro). Se até 20 jogadores precisam de uma transferência, é o mínimo possível de transferências; com mais, cada jogador ainda fica exatamente com a sua parte."
+        "lootSplit": "Parte justa = balanço total ÷ número de jogadores, arredondado para baixo em moedas de ouro inteiras; as moedas que sobram vão uma para cada um dos jogadores com os maiores balanços (em caso de empate, para quem aparece primeiro). Se até 20 jogadores precisarem de uma transferência, é o mínimo possível de transferências; com mais, cada jogador ainda fica exatamente com a sua parte."
       }
     },
     "vocation": {

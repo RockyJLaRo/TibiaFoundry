@@ -16,6 +16,9 @@
  *  - the header-only keys Session data, Session and Loot Type after a member has started are a "line" error: either a
  *    stray line before the header was read as a member (reported at that line, as the member has no fields yet) or a
  *    second session's header follows (reported at the header line).
+ *  - the party totals read as a player under a stray line are a "line" error at that line: when members' fields are
+ *    indented, a member whose fields are all flush left; and (3+ members) a member whose Loot, Supplies and Balance
+ *    each equal the sum of all the other members.
  *  - zero-width characters are removed everywhere. A repeated numeric key in one member (or the header), an indented
  *    list line after a member has started, a second "(Leader)" and an empty name are "line" errors.
  *  - a trailing "(Leader)" on a name marks the leader and is removed from the name. Names compare case-insensitively.
@@ -78,6 +81,10 @@
         var key = KEYS[f[1].trim().toLowerCase()];
         var val = f[2].trim();
         var lower = f[1].trim().toLowerCase();
+        if (cur) {
+          cur.fields++;
+          if (row.indent) cur.indented++;
+        }
         if (key === undefined) {
           if (!cur) header[lower] = val;
           else if (HEADER_ONLY[lower]) {
@@ -115,7 +122,7 @@
       if (!name) return fail("line", { line: row.n, text: row.t });
       if (leader && ++leaders > 1) pending = pending || fail("line", { line: row.n, text: row.t });
       cur = { name: name, leader: leader, set: Object.create(null), loot: null, supplies: null, balance: null,
-        damage: null, healing: null, n: row.n, t: row.t };
+        damage: null, healing: null, n: row.n, t: row.t, fields: 0, indented: 0 };
       members.push(cur);
     }
 
@@ -133,11 +140,24 @@
       mem = members[i2];
       if (mem.loot === null || mem.supplies === null || mem.balance === null) return fail("line", { line: mem.n, text: mem.t });
     }
-    var sum = 0;
+    // Where members' fields are indented, a member whose fields are all flush left is the header under a stray line.
+    var anyIndented = members.some(function (x) { return x.indented > 0; });
+    for (i2 = 0; i2 < members.length && anyIndented; i2++) {
+      mem = members[i2];
+      if (mem.fields > 0 && mem.indented === 0) return fail("line", { line: mem.n, text: mem.t });
+    }
+    var sum = 0, sumLoot = 0, sumSupplies = 0;
     for (i2 = 0; i2 < members.length; i2++) {
       mem = members[i2];
       if (mem.balance !== mem.loot - mem.supplies) return fail("mismatch", { name: mem.name });
-      sum += mem.balance;
+      sum += mem.balance; sumLoot += mem.loot; sumSupplies += mem.supplies;
+    }
+    // A member whose Loot, Supplies and Balance each equal the sum of at least 2 other members is the party totals
+    // read as a player (a stray line above the header's numbers).
+    for (i2 = 0; i2 < members.length && members.length >= 3; i2++) {
+      mem = members[i2];
+      if (sumLoot - mem.loot === mem.loot && sumSupplies - mem.supplies === mem.supplies && sum - mem.balance === mem.balance)
+        return fail("line", { line: mem.n, text: mem.t });
     }
     if (typeof header.balance === "number" && header.balance !== sum) return fail("mismatch");
 

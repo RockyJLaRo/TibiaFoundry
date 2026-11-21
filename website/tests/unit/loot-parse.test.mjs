@@ -226,3 +226,29 @@ test("registry: the lootSplit tests' balances are the fixtures' balances, in reg
     assert.deepEqual(r.members.map((m) => m.balance), tests[i].in.balances, name);
   });
 });
+
+// ---- Task 3 review round 2: the party totals read as a player ----
+const insertAfter = (t, after, line) => { const a = t.split("\n"); a.splice(a.findIndex((x) => x.trim() === after) + 1, 0, line); return a.join("\n"); };
+
+test("a stray line after the header-only keys is an error at that line (C1 indented, C2 flat)", () => {
+  assert.equal(lineErr(parseAnalyser(insertAfter(readme, "Loot Type: Market", "Party Hunt Analyser")), "Party Hunt Analyser").line, 4);
+  assert.equal(lineErr(parseAnalyser(insertAfter(plan, "Loot Type: Leader", "Party Hunt Analyser")), "Party Hunt Analyser").line, 4);
+  assert.equal(lineErr(parseAnalyser(insertAfter(spec, "Loot Type: Market", "Party Hunt Analyser")), "Party Hunt Analyser").line, 4);
+});
+
+test("a stray line before a header without Session lines is an error at that line (C5, C6)", () => {
+  lineErr(parseAnalyser("Party Hunt Analyser\n" + readme.split("\n").slice(3).join("\n")), "Party Hunt Analyser");
+  lineErr(parseAnalyser("Party Hunt Analyser\n" + spec.split("\n").slice(3).join("\n")), "Party Hunt Analyser");
+});
+
+test("each guard on its own: flush-left fields among indented members; a member equal to the sum of the others", () => {
+  // indentation only (2 members, so the sum rule cannot apply)
+  const flush = ["Alpha", "Loot: 10", "Supplies: 5", "Balance: 5", "Beta", "  Loot: 1", "  Supplies: 1", "  Balance: 0"].join("\n");
+  assert.equal(lineErr(parseAnalyser(flush), "Alpha").line, 1);
+  // sum only (flat text, 3 members): Total = Alpha + Beta in Loot, Supplies and Balance
+  const flat = ["Total", "Loot: 30", "Supplies: 12", "Balance: 18", "Alpha", "Loot: 10", "Supplies: 5", "Balance: 5",
+    "Beta", "Loot: 20", "Supplies: 7", "Balance: 13"].join("\n");
+  assert.equal(lineErr(parseAnalyser(flat), "Total").line, 1);
+  // equal Balance alone is a real party, not the totals
+  assert.equal(parseAnalyser(flat.replace("Loot: 30", "Loot: 31").replace("Supplies: 12", "Supplies: 13")).ok, true);
+});
