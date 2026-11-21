@@ -167,6 +167,76 @@
         mana: 55 + 5 * early + g[1] * late,
         cap: 600 + 10 * early + g[2] * late
       };
+    },
+    // Party loot settlement from each player's balance (gp, as printed by the Party Hunt Analyser). Everyone ends with
+    // share = floor(total / N); the leftover = total - share * N (0 <= leftover < N) players with the largest balance - share
+    // (ties: earlier in the input) end with share + 1. Transfers are the fewest possible: k - g, with k the players whose
+    // balance differs from their final amount and g the maximum number of disjoint zero-sum groups of those differences
+    // (exact bitmask search for k <= 20; above that a matching that still settles exactly and reports minimal: false).
+    lootSplit: function (i) {
+      var b = i.balances, n = b.length, p, abs = 0, total = 0;
+      if (n < 2) throw new RangeError("lootSplit needs at least 2 players");
+      for (p = 0; p < n; p++) {
+        if (!Number.isSafeInteger(b[p])) throw new RangeError("balances must be safe integers");
+        total += b[p]; abs += Math.abs(b[p]);
+        if (!Number.isSafeInteger(total) || !Number.isSafeInteger(abs)) throw new RangeError("balances are too large");
+      }
+      var share = Math.floor(total / n), leftover = total - share * n;
+      var order = [];
+      for (p = 0; p < n; p++) order.push(p);
+      order.sort(function (x, y) { return (b[y] - share) - (b[x] - share) || x - y; });
+      var final = [];
+      for (p = 0; p < n; p++) final.push(share);
+      for (p = 0; p < leftover; p++) final[order[p]] = share + 1;
+
+      var idx = [], d = [];
+      for (p = 0; p < n; p++) if (b[p] !== final[p]) { idx.push(p); d.push(b[p] - final[p]); }
+      var k = d.length, groups = [], minimal = k <= 20, all = [];
+      for (p = 0; p < k; p++) all.push(p);
+      if (k > 0 && minimal) {
+        var size = 1 << k, sum = new Float64Array(size), best = new Int8Array(size), mask, j;
+        for (mask = 1; mask < size; mask++) {
+          var low = mask & -mask;
+          sum[mask] = sum[mask ^ low] + d[31 - Math.clz32(low)];
+        }
+        for (mask = 1; mask < size; mask++) {
+          var top = 0;
+          for (j = 0; j < k; j++) if (mask & (1 << j)) { var v = best[mask ^ (1 << j)]; if (v > top) top = v; }
+          best[mask] = top + (sum[mask] === 0 ? 1 : 0);
+        }
+        // The nested zero-sum masks met while removing one player at a time bound the groups.
+        var cur = size - 1, group = [];
+        while (cur > 0) {
+          var want = best[cur] - (sum[cur] === 0 ? 1 : 0), next = -1;
+          if (sum[cur] === 0 && group.length) { groups.push(group); group = []; }
+          for (j = 0; j < k; j++) if ((cur & (1 << j)) && best[cur ^ (1 << j)] === want) { next = j; break; }
+          group.push(next);
+          cur ^= 1 << next;
+        }
+        if (group.length) groups.push(group);
+      } else if (k > 0) {
+        groups.push(all);
+      }
+
+      var pairs = {};
+      groups.forEach(function (g) {
+        var pay = [], get = [];
+        g.forEach(function (q) { (d[q] > 0 ? pay : get).push([idx[q], Math.abs(d[q])]); });
+        var byAmount = function (x, y) { return y[1] - x[1] || x[0] - y[0]; };
+        while (pay.length && get.length) {
+          pay.sort(byAmount); get.sort(byAmount);
+          var a = pay[0], c = get[0], amt = Math.min(a[1], c[1]);
+          pairs[a[0] + ">" + c[0]] = (pairs[a[0] + ">" + c[0]] || 0) + amt;
+          a[1] -= amt; c[1] -= amt;
+          if (a[1] === 0) pay.shift();
+          if (c[1] === 0) get.shift();
+        }
+      });
+      var transfers = Object.keys(pairs).map(function (key) {
+        var ends = key.split(">");
+        return [Number(ends[0]), Number(ends[1]), pairs[key]];
+      }).sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; });
+      return { total: total, share: share, leftover: leftover, final: final, transfers: transfers, minimal: minimal };
     }
   };
 
