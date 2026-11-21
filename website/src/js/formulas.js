@@ -174,8 +174,8 @@
     // balance differs from their final amount and g the maximum number of disjoint zero-sum groups of those differences
     // (exact bitmask search for k <= 20; above that a matching that still settles exactly and reports minimal: false).
     lootSplit: function (i) {
+      if (!i || !Array.isArray(i.balances) || i.balances.length < 2) throw new RangeError("lootSplit needs a list of at least 2 balances");
       var b = i.balances, n = b.length, p, abs = 0, total = 0;
-      if (n < 2) throw new RangeError("lootSplit needs at least 2 players");
       for (p = 0; p < n; p++) {
         if (!Number.isSafeInteger(b[p])) throw new RangeError("balances must be safe integers");
         total += b[p]; abs += Math.abs(b[p]);

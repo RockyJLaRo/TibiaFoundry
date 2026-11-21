@@ -151,6 +151,15 @@ test("more than 20 players falls back and still settles", () => {
   assert.deepEqual(applied(balances, r.transfers), r.final);
 });
 
+test("20 players in 10 opposite pairs need exactly 10 transfers", () => {
+  const balances = [];
+  for (let x = 1; x <= 10; x++) balances.push(1000 + x, 1000 - x);
+  const r = lootSplit(balances);
+  assert.equal(r.minimal, true);
+  assert.equal(r.transfers.length, 10);
+  assert.deepEqual(applied(balances, r.transfers), r.final);
+});
+
 test("20 players are solved exactly", () => {
   const balances = Array.from({ length: 20 }, (_, i) => 1000 + ((i * 7919) % 101));
   const r = lootSplit(balances);
@@ -163,4 +172,8 @@ test("errors", () => {
   assert.throws(() => lootSplit([5]), RangeError);
   assert.throws(() => lootSplit([1.5, 2]), RangeError);
   assert.throws(() => lootSplit([2 ** 53, 1]), RangeError);
+  for (const bad of [5, null, undefined, {}, { balances: 5 }, { balances: "12" }, { balances: null }, { length: 2, 0: 1, 1: 2 }, { balances: { length: 2, 0: 1, 1: 2 } }]) {
+    assert.throws(() => FORMULAS.lootSplit(bad), RangeError);
+  }
+  assert.throws(() => FORMULAS.lootSplit(), RangeError);
 });
