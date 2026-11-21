@@ -1,0 +1,140 @@
+// Unit tests of the Party Hunt Analyser text parser (src/js/loot.js): node --test website/tests/unit/loot-parse.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const website = path.resolve(here, "..", "..");
+const require = createRequire(import.meta.url);
+const { parseAnalyser } = require(path.join(website, "src", "js", "loot.js"));
+
+// Fixtures start with a "#" comment naming the source; the parser does not know about it, so strip it here.
+function fixture(name) {
+  return readFileSync(path.join(website, "tests", "fixtures", "loot", name), "utf8")
+    .split("\n").filter((l) => !l.startsWith("#")).join("\n");
+}
+const readme = fixture("party-session-readme.txt");
+const spec = fixture("parse-tibia-analyser-spec.txt");
+const plan = fixture("tibiaplan-guide.txt");
+
+const m = (name, leader, loot, supplies, balance, damage, healing) =>
+  ({ name, leader, loot, supplies, balance, damage, healing });
+
+test("README fixture (4-space indent, market)", () => {
+  assert.deepEqual(parseAnalyser(readme), {
+    ok: true, lootType: "market", session: "00:50h",
+    members: [
+      m("Eternal Oblivion", true, 2937, 43999, -41062, 267928, 80118),
+      m("Bubble", false, 111370, 34303, 77067, 266463, 62791),
+    ],
+  });
+});
+
+test("parse-tibia-analyser fixture (tab indent, waste hunt)", () => {
+  assert.deepEqual(parseAnalyser(spec), {
+    ok: true, lootType: "market", session: "02:06h",
+    members: [
+      m("Hello Dev", false, 19701, 352150, -332449, 167993, 4853),
+      m("Ninja Hunter", true, 44357, 34573, 9784, 6762, 113443),
+    ],
+  });
+});
+
+test("TibiaPlan fixture (no indent, blank lines, party Damage/Healing in header)", () => {
+  assert.deepEqual(parseAnalyser(plan), {
+    ok: true, lootType: "leader", session: "02:00h",
+    members: [
+      m("Plutarrch", true, 165300, 95400, 69900, 82400, 18200),
+      m("Bhaen", false, 120100, 82800, 37300, 60180, 16900),
+    ],
+  });
+});
+
+test("CRLF, BOM, trailing and non-breaking spaces", () => {
+  const messy = "﻿" + readme.split("\n").map((l) => l.replace(/^ {4}/, "    ") + "  ").join("\r\n");
+  assert.deepEqual(parseAnalyser(messy), parseAnalyser(readme));
+  assert.equal(parseAnalyser(messy).ok, true);
+});
+
+test("names: apostrophe, accent, (Leader) suffix", () => {
+  const text = [
+    "Loot Type: NPC", "Loot: 30", "Supplies: 9", "Balance: 21",
+    "Mc'Lovin", "  Loot: 10", "  Supplies: 3", "  Balance: 7",
+    "Zé Ninja", "  Loot: 10", "  Supplies: 3", "  Balance: 7",
+    "Eternal Oblivion (Leader)", "  Loot: 10", "  Supplies: 3", "  Balance: 7",
+  ].join("\n");
+  const r = parseAnalyser(text);
+  assert.equal(r.ok, true);
+  assert.equal(r.lootType, "npc");
+  assert.equal(r.session, null);
+  assert.deepEqual(r.members.map((x) => [x.name, x.leader]),
+    [["Mc'Lovin", false], ["Zé Ninja", false], ["Eternal Oblivion", true]]);
+  assert.equal(r.members[0].damage, null);
+  assert.equal(r.members[0].healing, null);
+});
+
+test("loot type: unknown or absent is null", () => {
+  assert.equal(parseAnalyser(readme.replace("Market", "Banana")).lootType, null);
+  assert.equal(parseAnalyser(readme.replace("Loot Type: Market\n", "")).lootType, null);
+});
+
+test("errors: empty", () => {
+  assert.deepEqual(parseAnalyser(""), { ok: false, error: "empty" });
+  assert.deepEqual(parseAnalyser(" \n \r\n"), { ok: false, error: "empty" });
+});
+
+test("errors: solo Hunting Session Analyser has no members (item lines are not names)", () => {
+  const solo = [
+    "Session data: From 2020-08-06, 16:38:14 to 2020-08-06, 17:29:11",
+    "Session: 00:50h", "XP Gain: 1,234,567", "Raw XP Gain: 987,654", "Loot: 114,307",
+    "Supplies: 78,302", "Balance: 36,005", "Damage: 1,000", "Healing: 2,000",
+    "Killed Monsters:", "  12x dragon", "  3x dragon lord",
+    "Looted Items:", "  40x gold coin", "  a dragon ham", "  2x small ruby",
+  ].join("\n");
+  assert.deepEqual(parseAnalyser(solo), { ok: false, error: "noMembers" });
+  // Same text without any indentation: "Nx name" lines are never member names.
+  const flat = solo.split("\n").map((l) => l.trim()).filter((l) => !/^a dragon ham$/.test(l)).join("\n");
+  assert.deepEqual(parseAnalyser(flat), { ok: false, error: "noMembers" });
+});
+
+test("errors: member missing Balance points at the member's name line", () => {
+  const text = ["Session: 01:00h", "", "Alpha", "  Loot: 10", "  Supplies: 5", "Beta", "  Loot: 1", "  Supplies: 1", "  Balance: 0"].join("\n");
+  assert.deepEqual(parseAnalyser(text), { ok: false, error: "line", line: 3, text: "Alpha" });
+});
+
+test("errors: bad number", () => {
+  const text = readme.replace("Loot: 111,370", "Loot: 1,2,3");
+  const r = parseAnalyser(text);
+  assert.equal(r.ok, false);
+  assert.equal(r.error, "line");
+  assert.equal(r.line, 14);
+  assert.equal(r.text, "Loot: 1,2,3");
+});
+
+test("errors: line numbers count the original text (blank lines, BOM)", () => {
+  const text = "﻿\n\n" + plan.replace("Balance: 69,900", "Balance: abc");
+  const r = parseAnalyser(text);
+  assert.equal(r.error, "line");
+  assert.equal(r.text, "Balance: abc");
+  assert.equal(text.split("\n")[r.line - 1].trim(), "Balance: abc");
+});
+
+test("errors: mismatch (member and header)", () => {
+  const member = parseAnalyser(readme.replace("Balance: 77,067", "Balance: 77,068"));
+  assert.deepEqual(member, { ok: false, error: "mismatch", name: "Bubble" });
+  const header = parseAnalyser(readme.replace("Balance: 36,005", "Balance: 36,006"));
+  assert.equal(header.error, "mismatch");
+  assert.equal(header.name, undefined);
+  // header Balance is optional
+  assert.equal(parseAnalyser(readme.replace("Balance: 36,005\n", "")).ok, true);
+});
+
+test("errors: duplicate (two sessions pasted)", () => {
+  const r = parseAnalyser(readme + "\n" + readme);
+  assert.equal(r.ok, false);
+  assert.equal(r.error, "duplicate");
+  assert.equal(r.name, "Eternal Oblivion");
+});

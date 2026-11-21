@@ -1,0 +1,19 @@
+# Source: https://github.com/ademilsonfp/parse-tibia-analyser test/game-analyser.spec.ts (MIT, waste hunt), read 2026-11-21
+Session data: From 2021-02-17, 23:43:48 to 2021-02-18, 01:50:47
+Session: 02:06h
+Loot Type: Market
+Loot: 64,058
+Supplies: 386,723
+Balance: -322,665
+Hello Dev
+	Loot: 19,701
+	Supplies: 352,150
+	Balance: -332,449
+	Damage: 167,993
+	Healing: 4,853
+Ninja Hunter (Leader)
+	Loot: 44,357
+	Supplies: 34,573
+	Balance: 9,784
+	Damage: 6,762
+	Healing: 113,443
