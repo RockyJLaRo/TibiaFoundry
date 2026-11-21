@@ -195,3 +195,34 @@ test("digit cap and non-negative Loot/Supplies", () => {
   const fifteen = ["Eve", " Loot: 999,999,999,999,999", " Supplies: 0", " Balance: 999,999,999,999,999"].join("\n");
   assert.equal(parseAnalyser(fifteen).members[0].loot, 999999999999999);
 });
+
+// ---- Task 3 review round 1 ----
+test("a stray line before the header is an error, not a player holding the party totals", () => {
+  lineErr(parseAnalyser("Party Hunt Analyser\n" + readme), "Party Hunt Analyser");
+  const raw = readFileSync(path.join(website, "tests", "fixtures", "loot", "constructed-3-players-remainder.txt"), "utf8");
+  const r = lineErr(parseAnalyser(raw)); // pasted with its "#" comment line
+  assert.equal(r.line, 1);
+  assert.equal(r.text, raw.split("\n")[0]);
+});
+
+test("a second session's header after the members is an error at that header line", () => {
+  const other = readme.replace("Eternal Oblivion", "Zed").replace("Bubble", "Yan");
+  const r = lineErr(parseAnalyser(readme + "\n" + other));
+  assert.match(r.text, /^Session data:/);
+  // the same text pasted twice still says "duplicate"
+  assert.equal(parseAnalyser(readme + "\n" + readme).error, "duplicate");
+});
+
+test("registry: the lootSplit tests' balances are the fixtures' balances, in registry order", () => {
+  const registry = JSON.parse(readFileSync(path.join(website, "src", "formulas.json"), "utf8"));
+  const tests = registry.formulas.find((f) => f.id === "lootSplit").tests;
+  const files = ["party-session-readme", "parse-tibia-analyser-spec", "tibiaplan-guide", "constructed-3-players-remainder",
+    "constructed-4-players-zero", "constructed-4-players-tie", "constructed-5-players-waste", "constructed-6-players-exact",
+    "constructed-10-players"];
+  assert.equal(tests.length, files.length);
+  files.forEach((name, i) => {
+    const r = parseAnalyser(fixture(name + ".txt"));
+    assert.equal(r.ok, true, name);
+    assert.deepEqual(r.members.map((m) => m.balance), tests[i].in.balances, name);
+  });
+});

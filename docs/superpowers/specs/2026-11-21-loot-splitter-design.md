@@ -49,6 +49,8 @@ same loss). It must be correct to the gold coin and use the fewest transfers.
   TibiaPlan guide (tibiaplan.com/guides/tibia-loot-split/, updated May 2026: current Loot Type options and layout).
 - Maths: fair share = total balance / players; surplus = balance − share; TibiaPlan guide and the official tibia.com
   news that introduced the Party Hunt Analyser (tibia.com/news/?subtopic=newsarchive&id=5259).
+- tibia.com news 5259 could not be read on 2026-11-21 (Cloudflare human check); not cited — the maths is confirmed by
+  the TibiaPlan guide and two independent splitters.
 - Verification: the published texts plus constructed texts in the same format (3–10 players, waste hunts, zero
   balances, uneven totals) are fed to two established splitters (tibiamaps.io/tools/loot and one of
   tibiaxplorer.com/loot_splitter / tibiarise.app) by hand in the in-app browser; their final balances and per-player

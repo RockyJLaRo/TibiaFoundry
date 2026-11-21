@@ -1280,7 +1280,7 @@
         "statsGuildstats": "nur Trefferpunkte und Mana; seine Tragkraft stammt von vor dem Update vom Oktober 2025",
         "newsTibiaroute": "TibiaRoutes Kopie der CipSoft-Nachricht vom 15. Oktober 2025",
         "lootTibiamaps": "übrige Münzen aus der Rundung können bei anderen Spielern landen",
-        "lootTibiaxplorer": "rundet den Anteil auf die nächste Münze, daher können übrige Münzen bei anderen Spielern landen"
+        "lootTibiaxplorer": "rundet den Anteil auf die nächste Münze; übrige Münzen können bei anderen Spielern landen"
       }
     },
     "experience": {
@@ -1373,7 +1373,7 @@
     },
     "loot": {
       "rule": {
-        "lootSplit": "Fairer Anteil = Gesamtbilanz ÷ Anzahl der Spieler, abgerundet auf ganze Goldmünzen; die übrigen Münzen gehen einzeln an die Spieler mit der höchsten Bilanz (bei Gleichstand an den zuerst aufgeführten). Es sind die wenigsten Überweisungen, mit denen jeder Spieler genau seinen Anteil erhält."
+        "lootSplit": "Fairer Anteil = Gesamtbilanz ÷ Anzahl der Spieler, abgerundet auf ganze Goldmünzen; die übrigen Münzen gehen einzeln an die Spieler mit der höchsten Bilanz (bei Gleichstand an den zuerst aufgeführten). Brauchen bis zu 20 Spieler eine Überweisung, sind es die wenigsten möglichen Überweisungen; bei mehr bringen sie trotzdem jeden Spieler genau auf seinen Anteil."
       }
     },
     "vocation": {

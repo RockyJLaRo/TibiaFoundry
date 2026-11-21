@@ -1272,7 +1272,7 @@
         "statsGuildstats": "tylko punkty życia i mana; jego udźwig pochodzi sprzed aktualizacji z października 2025",
         "newsTibiaroute": "kopia wiadomości CipSoftu z 15 października 2025 na TibiaRoute",
         "lootTibiamaps": "pozostałe po zaokrągleniu monety mogą trafić do innych graczy",
-        "lootTibiaxplorer": "zaokrągla udział do najbliższej monety, więc pozostałe monety mogą trafić do innych graczy"
+        "lootTibiaxplorer": "zaokrągla udział do najbliższej monety; pozostałe monety mogą trafić do innych graczy"
       }
     },
     "experience": {
@@ -1365,7 +1365,7 @@
     },
     "loot": {
       "rule": {
-        "lootSplit": "Uczciwy udział = łączny bilans ÷ liczba graczy, zaokrąglony w dół do pełnych sztuk złota; pozostałe monety trafiają po jednej do graczy z najwyższym bilansem (przy remisie do tego, który jest wyżej na liście). Przelewów jest najmniej, ile trzeba, by każdy gracz miał dokładnie swój udział."
+        "lootSplit": "Uczciwy udział = łączny bilans ÷ liczba graczy, zaokrąglony w dół do pełnych sztuk złota; pozostałe monety trafiają po jednej do graczy z najwyższym bilansem (przy remisie do tego, który jest wyżej na liście). Gdy przelewu potrzebuje do 20 graczy, przelewów jest najmniej, ile to możliwe; przy większej liczbie każdy gracz i tak dostaje dokładnie swój udział."
       }
     },
     "vocation": {

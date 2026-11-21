@@ -1272,7 +1272,7 @@
         "statsGuildstats": "solo puntos de vida y maná; su capacidad es de antes de la actualización de octubre de 2025",
         "newsTibiaroute": "copia de TibiaRoute de la noticia de CipSoft del 15 de octubre de 2025",
         "lootTibiamaps": "las monedas sobrantes del redondeo pueden quedar con otros jugadores",
-        "lootTibiaxplorer": "redondea la parte a la moneda más cercana, así que las monedas sobrantes pueden quedar con otros jugadores"
+        "lootTibiaxplorer": "redondea la parte a la moneda más cercana; las monedas sobrantes pueden quedar con otros jugadores"
       }
     },
     "experience": {
@@ -1365,7 +1365,7 @@
     },
     "loot": {
       "rule": {
-        "lootSplit": "Parte justa = balance total ÷ número de jugadores, redondeado hacia abajo a monedas de oro enteras; las monedas sobrantes van una a una a los jugadores con el balance más alto (en caso de empate, al que aparece primero). Las transferencias son las mínimas para que cada jugador quede con su parte."
+        "lootSplit": "Parte justa = balance total ÷ número de jugadores, redondeado hacia abajo a monedas de oro enteras; las monedas sobrantes van una a una a los jugadores con el balance más alto (en caso de empate, al que aparece primero). Si hasta 20 jugadores necesitan una transferencia, las transferencias son las mínimas posibles; con más, igualmente dejan a cada jugador exactamente con su parte."
       }
     },
     "vocation": {

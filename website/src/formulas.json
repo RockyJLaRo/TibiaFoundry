@@ -1286,7 +1286,7 @@
           "kind": "calculator",
           "read": "2026-11-21",
           "label": "calc.how.label.lootTibiaxplorer",
-          "note": "Loot Splitter, captures research/calc-tests/loot-tibiaxplorer-*.json (each text pasted into the page's own field): same share and final amount per player for the TibiaPlan, 3-player, both 4-player texts and the 6-player text, where it needs 5 transfers instead of 4. It rounds the share to the nearest coin, so in the README, parse-tibia-analyser, 5-player waste and 10-player texts leftover coins end with other players (no player more than the leftover apart)."
+          "note": "Loot Splitter, captures research/calc-tests/loot-tibiaxplorer-*.json (each text pasted into the page's own field): same share and final amount per player for the TibiaPlan, 3-player, both 4-player texts and the 6-player text, where it needs 5 transfers instead of 4. It shows the share rounded to the nearest coin (README 18,003 for 18,002.5; 5-player waste -86,235 for -86,235.4) and hands out the leftover coins to other players than TibiaFoundry does; in the parse-tibia-analyser and 10-player texts its share equals ours and only the leftover coins end elsewhere. No player is more than the leftover apart."
         }
       ],
       "tibiaVersion": "current as of 2026-11-21",

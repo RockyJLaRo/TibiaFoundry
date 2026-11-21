@@ -13,6 +13,9 @@
  *    "Killed Monsters:" / "Looted Items:" lists from turning into members:
  *      * when the text indents anything, a member name must start in column 0 (indented non-field lines are ignored);
  *      * when nothing is indented (the TibiaPlan style), a line like "12x dragon" is never a member name.
+ *  - the header-only keys Session data, Session and Loot Type after a member has started are a "line" error: either a
+ *    stray line before the header was read as a member (reported at that line, as the member has no fields yet) or a
+ *    second session's header follows (reported at the header line).
  *  - zero-width characters are removed everywhere. A repeated numeric key in one member (or the header), an indented
  *    list line after a member has started, a second "(Leader)" and an empty name are "line" errors.
  *  - a trailing "(Leader)" on a name marks the leader and is removed from the name. Names compare case-insensitively.
@@ -40,6 +43,7 @@
   }
   var KEYS = map({ "loot": "loot", "supplies": "supplies", "balance": "balance", "damage": "damage", "healing": "healing" });
   var TYPES = map({ market: "market", npc: "npc", leader: "leader" });
+  var HEADER_ONLY = map({ "session data": true, "session": true, "loot type": true });
   var INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g; // zero-width and format characters, removed everywhere
 
   function fail(error, extra) {
@@ -76,6 +80,11 @@
         var lower = f[1].trim().toLowerCase();
         if (key === undefined) {
           if (!cur) header[lower] = val;
+          else if (HEADER_ONLY[lower]) {
+            // A stray line before the header (a member without fields yet) would otherwise take the party totals.
+            var stray = Object.keys(cur.set).length === 0;
+            pending = pending || fail("line", stray ? { line: cur.n, text: cur.t } : { line: row.n, text: row.t });
+          }
           continue;
         }
         // At most 15 digits (exact in a double); Loot and Supplies are never negative.

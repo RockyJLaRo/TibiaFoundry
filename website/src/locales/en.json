@@ -1213,7 +1213,7 @@
         "statsGuildstats": "hit points and mana only; its capacity is from before the October 2025 update",
         "newsTibiaroute": "TibiaRoute's copy of CipSoft's news of 15 October 2025",
         "lootTibiamaps": "leftover coins from the rounding can end with other players",
-        "lootTibiaxplorer": "rounds the share to the nearest coin, so leftover coins can end with other players"
+        "lootTibiaxplorer": "rounds the share to the nearest coin; leftover coins can end with other players"
       }
     },
     "experience": {
@@ -1306,7 +1306,7 @@
     },
     "loot": {
       "rule": {
-        "lootSplit": "Fair share = total balance ÷ number of players, rounded down to whole gold coins; the coins left over go one each to the players with the highest balances (on a tie, the one listed first). The transfers are the fewest that bring every player to their share."
+        "lootSplit": "Fair share = total balance ÷ number of players, rounded down to whole gold coins; the coins left over go one each to the players with the highest balances (on a tie, the one listed first). When up to 20 players need a transfer, the transfers are the fewest possible; with more, they still bring every player exactly to their share."
       }
     },
     "vocation": {
