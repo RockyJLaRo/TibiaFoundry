@@ -1421,6 +1421,7 @@
       "added": "{name} foi adicionado à divisão.",
       "waiting": "Cole o texto e clique em Dividir para ver quem paga a quem.",
       "stale": "O texto mudou. Clique em Dividir de novo para atualizar os resultados.",
+      "copyChanged": "Os valores mudaram – confira as transferências e clique em Copiar de novo.",
       "total": "Lucro total",
       "share": "Lucro por jogador",
       "leftover": "{n} gp não podem ser divididos igualmente: as moedas que sobram vão uma para cada um dos jogadores com os maiores balanços (em caso de empate, para quem aparece primeiro), então eles terminam com 1 gp a mais.",

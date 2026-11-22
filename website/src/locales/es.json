@@ -1415,6 +1415,7 @@
       "added": "{name} se añadió al reparto.",
       "waiting": "Pega el texto y pulsa Repartir para ver quién paga a quién.",
       "stale": "El texto ha cambiado. Pulsa Repartir de nuevo para actualizar los resultados.",
+      "copyChanged": "Las cantidades han cambiado: revisa las transferencias y pulsa Copiar de nuevo.",
       "total": "Ganancia total",
       "share": "Ganancia por jugador",
       "leftover": "{n} gp no se pueden repartir por igual: las monedas sobrantes van una a una a los jugadores con el balance más alto (en caso de empate, al que aparece primero), así que terminan con 1 gp más.",

@@ -1533,33 +1533,86 @@ def loot_splitter(c, browser, base):
     st = page.evaluate(LOOT_STATE)
     c.ok(st["results"] and st["share"] and st["share"]["value"] == "18002" and extra.get_attribute("aria-invalid") is None, f"extra emptied: back to 18,002 {st['share']}")
 
-    # A pending Extra Costs edit (typed, not committed by blur or Enter) is committed by the press on a Copy button: the line's own
-    # Copy and Copy All put the NEW commands on the clipboard. At 1440x1000 the page is scrolled and Chrome's scroll anchoring
-    # keeps the button under the pointer; at 1440x2400 (not scrolled) the "Read as" line under the field pushes the results
-    # down between press and release, so the click lands next to the button (counted below).
+    # A pending Extra Costs edit (typed, not committed by blur or Enter) is committed by the press on a Copy button. When that
+    # changes the result, the press copies NOTHING (the clipboard keeps its sentinel, no "Copied" shows) and the translated
+    # note asks to press Copy again; a second click copies the pressed button's current command. When the commit leaves the
+    # result as it was, the click copies the pressed line's own command. At 1440x1000 the page is scrolled and Chrome's
+    # scroll anchoring keeps the button under the pointer; at 1440x2400 (not scrolled) the "Read as" line pushes the results
+    # down between press and release, so the click lands next to the button (counted below; it must be cancelled too).
+    changed_text = text("en", "calc.loot.copyChanged")
+
+    def hand_party(pg, party):
+        pg.locator("[data-loot] [data-loot-clear]").click()
+        for name, bal in party:
+            pg.locator("[data-loot] [data-add-name]").fill(name)
+            pg.locator("[data-loot] [data-add-balance]").fill(bal)
+            pg.locator("[data-loot] [data-add]").click()
+
+    def pending_press(pg, who, typed, target, pos=None):
+        """Types into who's Extra Costs (no blur), presses target; returns (clipboard, note shown, button shows Copied, clicks off the button)."""
+        pg.evaluate("navigator.clipboard.writeText('OLD')")
+        pg.locator(f"[data-loot] [data-player='{who}'] [data-extra]").click()
+        pg.keyboard.type(typed)
+        pg.evaluate("window._lootClicks = []")
+        btn = pg.locator("[data-loot] " + target).first
+        btn.click(position=pos) if pos else btn.click()
+        pg.wait_for_timeout(300)   # a copy that was not cancelled would have reached the clipboard by now
+        note = pg.evaluate("() => { const e = document.querySelector('[data-loot] [data-loot-changed]'); return !!e && !e.hidden && e.offsetParent !== null ? e.textContent.trim() : ''; }")
+        return (pg.evaluate("navigator.clipboard.readText()"), note, "copied" in (btn.get_attribute("class") or ""),
+                pg.evaluate("window._lootClicks").count(False))
+
+    def second_click(pg, target):
+        btn = pg.locator("[data-loot] " + target).first
+        btn.click()
+        pg.wait_for_function("(sel) => document.querySelector(sel).classList.contains('copied')", arg="[data-loot] " + target)
+        return pg.evaluate("navigator.clipboard.readText()"), btn.get_attribute("data-copy")
+
     tall_ctx, tall = new_page(browser, base, 1440, 2400, permissions=["clipboard-read", "clipboard-write"])
     tall.goto(url_of(base, en, "calc-loot"))
     off_button = 0
     for pg, size in ((page, "1440x1000"), (tall, "1440x2400")):
         pg.evaluate("() => { window._lootClicks = []; document.addEventListener('click', e => window._lootClicks.push(!!(e.target.closest && e.target.closest('[data-copy]'))), true); }")
-        pending_extra = pg.locator("[data-loot] [data-player='Eternal Oblivion'] [data-extra]")
-        for target, want in (("[data-transfer] [data-copy]", "transfer 69064 to Eternal Oblivion"), ("[data-copy-all]", "Bubble: transfer 69064 to Eternal Oblivion")):
+        line1 = "[data-transfer]:nth-child(1) [data-copy]"
+        # README: Eternal Oblivion extra 20k (59,064 -> 69,064), the line's Copy and Copy All, at the centre and at the top edge.
+        for target, want in ((line1, "transfer 69064 to Eternal Oblivion"), ("[data-copy-all]", "Bubble: transfer 69064 to Eternal Oblivion")):
             for pos in (None, {"x": 10, "y": 2}):
                 loot_split(pg, readme)
-                pg.evaluate("navigator.clipboard.writeText('OLD')")
-                pending_extra.click()
-                pg.keyboard.type("20k")
-                pg.evaluate("window._lootClicks = []")
-                btn = pg.locator("[data-loot] " + target).first
-                btn.click(position=pos) if pos else btn.click()
-                clip = pg.evaluate("navigator.clipboard.readText()")
-                off_button += pg.evaluate("window._lootClicks").count(False)
+                clip, note, copied, off = pending_press(pg, "Eternal Oblivion", "20k", target, pos)
+                off_button += off
                 st = pg.evaluate(LOOT_STATE)
-                where = f"{size}, pending extra 20k, {target} at {pos or 'centre'}"
-                c.ok(clip == want, f"{where}: clipboard {clip!r}, want {want!r}")
+                where = f"{size}, README pending extra 20k, {target} at {pos or 'centre'}"
+                c.ok(clip == "OLD" and not copied, f"{where}: the press must copy nothing: clipboard {clip!r}, Copied shown {copied}")
+                c.ok(note == changed_text, f"{where}: note {note!r}, want {changed_text!r}")
                 c.ok([t[1] for t in st["transfers"]] == ["transfer 69064 to Eternal Oblivion"] and st["share"]["value"] == "8002", f"{where}: shown {st['transfers']} {st['share']}")
+                clip, shown = second_click(pg, target)
+                c.ok(clip == want == shown, f"{where}: second click copies {clip!r} (button {shown!r}), want {want!r}")
+        # Reviewer repro 1: A 0, B 0, C 0, D 100 (line 1: D pays A 25); B extra 200 pending, press line 1's Copy.
+        hand_party(pg, [("A", "0"), ("B", "0"), ("C", "0"), ("D", "100")])
+        st = pg.evaluate(LOOT_STATE)
+        c.ok(st["transfers"] and st["transfers"][0][:2] == ["D", "transfer 25 to A"], f"{size}, repro 1 before: {st['transfers']}")
+        clip, note, copied, _ = pending_press(pg, "B", "200", line1)
+        st = pg.evaluate(LOOT_STATE)
+        c.ok(clip == "OLD" and not copied and note == changed_text, f"{size}, repro 1: clipboard {clip!r}, Copied {copied}, note {note!r}")
+        c.ok(["D", "transfer 125 to B", "transfer 125 to B"] in st["transfers"], f"{size}, repro 1 after: D must owe B 125: {st['transfers']}")
+        clip, shown = second_click(pg, line1)
+        c.ok(clip == shown == st["transfers"][0][2], f"{size}, repro 1 second click: {clip!r}, line 1 shows {st['transfers'][0]}")
+        # Reviewer repro 2: A 150, B 150, C 0 (line 1: A pays C 50); A extra 150 pending, press line 1's Copy.
+        hand_party(pg, [("A", "150"), ("B", "150"), ("C", "0")])
+        st = pg.evaluate(LOOT_STATE)
+        c.ok(st["transfers"] and st["transfers"][0][:2] == ["A", "transfer 50 to C"], f"{size}, repro 2 before: {st['transfers']}")
+        clip, note, copied, _ = pending_press(pg, "A", "150", line1)
+        st = pg.evaluate(LOOT_STATE)
+        c.ok(clip == "OLD" and not copied and note == changed_text, f"{size}, repro 2: clipboard {clip!r}, Copied {copied}, note {note!r}")
+        clip, shown = second_click(pg, line1)
+        c.ok(clip == shown == st["transfers"][0][2] and st["transfers"][0][0] == "B", f"{size}, repro 2 second click: {clip!r}, line 1 shows {st['transfers'][0]}")
+        note = pg.evaluate("() => !document.querySelector('[data-loot] [data-loot-changed]').hidden")
+        c.ok(not note, f"{size}: the note must go once a Copy goes through")
+        # A pending edit that leaves the result as it was (0 extra costs) copies the pressed line's own command, no note.
+        loot_split(pg, readme)
+        clip, note, copied, _ = pending_press(pg, "Eternal Oblivion", "0", line1)
+        c.ok(clip == "transfer 59064 to Eternal Oblivion" and not note, f"{size}, pending extra 0 (result unchanged): clipboard {clip!r}, note {note!r}")
     c.ok(off_button > 0, "the pending-edit Copy test never released next to the moved button (the layout no longer moves it; pick another case)")
-    c.note(f"pending Extra Costs edit: {off_button} of 8 Copy clicks landed next to the moved button")
+    c.note(f"pending Extra Costs edit: {off_button} of 8 README presses released next to the moved button (all cancelled)")
     c.ok(not tall.console_errors, f"1440x2400: console errors {tall.console_errors[:3]}")
     tall_ctx.close()
     # A "Copied" confirmation does not stay on a line whose command has changed since.

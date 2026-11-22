@@ -1425,6 +1425,7 @@
       "added": "{name} wurde zur Aufteilung hinzugefügt.",
       "waiting": "Füge den Text ein und klicke auf Aufteilen, um zu sehen, wer wem zahlt.",
       "stale": "Der Text wurde geändert. Klicke erneut auf Aufteilen, um die Ergebnisse zu aktualisieren.",
+      "copyChanged": "Die Beträge haben sich geändert – prüfe die Überweisungen und klicke erneut auf Kopieren.",
       "total": "Gesamtgewinn",
       "share": "Gewinn pro Spieler",
       "leftover": "{n} gp lassen sich nicht gleichmäßig aufteilen: die übrigen Münzen gehen einzeln an die Spieler mit der höchsten Bilanz (bei Gleichstand an den zuerst aufgeführten); sie enden mit 1 gp mehr.",

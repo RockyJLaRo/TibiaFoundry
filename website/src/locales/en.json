@@ -1352,6 +1352,7 @@
       "added": "{name} was added to the split.",
       "waiting": "Paste the text and press Split to see who pays whom.",
       "stale": "The text has changed. Press Split again to update the results.",
+      "copyChanged": "The amounts changed – check the transfers and press Copy again.",
       "total": "Total Profit",
       "share": "Profit per Player",
       "leftover": "{n} gp cannot be split evenly: the leftover coins go one each to the players with the highest balances (on a tie, the one listed first), so they end with 1 gp more.",

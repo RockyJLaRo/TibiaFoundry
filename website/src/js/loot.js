@@ -186,9 +186,10 @@
  * per-player table and the transfer lines ("transfer <amount> to <Name>", amount as plain digits, the name as written)
  * follow it. Copy All copies one "<Payer>: transfer <amount> to <Name>" line per transfer; each line's own Copy the bare
  * command.
- * Copy always copies the current result: the transfer lines are updated in place (the buttons stay the same nodes, and
- * site.js reads data-copy at click time), and when the press on a Copy button commits a pending Extra Costs edit whose new
- * layout moves the button away from under the pointer, the click that lands next to it still copies that button's text.
+ * Copy never copies a result the visitor has not seen: the press on a Copy button blurs a pending Extra Costs field, whose
+ * change recomputes before the click. When that commit changes the result in any way, the click copies nothing (it is
+ * cancelled before site.js's copy handler) and a short note says the amounts changed and to press Copy again. Otherwise the
+ * click copies the pressed button's own command (the transfer lines are updated in place; site.js reads data-copy).
  * Editing the pasted text hides the results (and their Copy buttons) until Split is pressed again.
  * Numbers are read and written in the page language. The page writes nothing to the address bar, storage or analytics.
  */
@@ -242,7 +243,10 @@
   // players: { name, leader, loot, supplies, balance, manual, extraText, extra, extraError }
   var players = [], noTotals = false, uid = 0;
   var splitText = "", stale = false; // the text last read by Split; stale: the text was edited since
-  var pressed = null;                // { button, changed }: the Copy button under the last press; changed: an edit was committed since
+  var pressed = null;                // { changed }: a press on a Copy button is in progress; changed: it committed an edit that changed the result
+  var blockClick = false;            // cancel the click of the current input event (its press changed the result)
+  var resultSig = "";                // everything the results show, to tell whether a commit changed them
+  var changedNote = $("[data-loot-changed]");
 
   // ------------------------------------------------------------------ paste and parse
   function parseError(r) {
@@ -299,6 +303,7 @@
         return { id: ++uid, name: m.name, leader: m.leader, loot: m.loot, supplies: m.supplies, balance: m.balance, manual: false, extraText: "", extra: 0, extraError: null };
       });
     }
+    show(changedNote, false);
     renderPlayers();
     compute();
   }
@@ -313,6 +318,7 @@
     clearAddError();
     addName.value = "";
     addBalance.value = "";
+    show(changedNote, false);
     renderPlayers();
     compute();
     text.focus();
@@ -442,6 +448,8 @@
     show(noteTotals, !!out && noTotals);
     show(results, !!out);
     show(detail, !!out);
+    resultSig = out ? JSON.stringify([out.total, out.share, out.leftover, out.final, out.transfers, out.minimal, noTotals, players.map(function (p) { return p.name; })])
+      : "-" + (problem || "") + (waitSplit ? "stale" : "");
     if (!out) return;
     if (!errorBox.hidden) showError(null); // a parse error from before players were added by hand no longer applies
 
@@ -524,11 +532,18 @@
     if (!e.target.hasAttribute || !e.target.hasAttribute("data-extra")) return;
     var tr = rowOf(e.target);
     if (!tr || tr._player.extraText === e.target.value) return;
+    var before = resultSig;
     tr._player.extraText = e.target.value;
     readExtra(tr._player);
     showExtra(tr, tr._player);
     compute();
-    if (pressed) pressed.changed = true;
+    if (resultSig === before) return;
+    if (pressed) pressed.changed = true;   // mouse and pen: the click follows the release, see pointerup below
+    armBlock();                            // touch: the tap's mousedown (this blur) and its click come in one input event
+  }
+  function armBlock() {
+    blockClick = true;
+    setTimeout(function () { blockClick = false; }, 0);
   }
   rowsBody.addEventListener("change", extraChanged);
   text.addEventListener("input", function () {
@@ -536,21 +551,29 @@
     stale = text.value !== splitText;
     if (stale !== was) compute();
   });
-  // The press on a Copy button blurs a pending Extra Costs field, whose change recomputes (in place) before the release.
-  // When that moved the button away from under the pointer, the click lands on an element around it: copy the button's
-  // current text then (site.js copies a click on the button itself, reading data-copy at that moment).
+  // A press on a Copy button that commits a pending Extra Costs edit changing the result copies nothing: the button (or, when
+  // the new layout moved it away from under the pointer, the element around it) gets a click that is cancelled here, before
+  // site.js's document listener, and the note asks to check the transfers and press Copy again. The click follows the
+  // release in the same input event, so the release arms the block for that event only.
   root.addEventListener("pointerdown", function (e) {
-    var btn = e.target.closest && e.target.closest("[data-loot-detail] [data-copy]");
-    pressed = btn ? { button: btn, changed: false } : null;
+    pressed = e.target.closest && e.target.closest("[data-loot-detail] [data-copy]") ? { changed: false } : null;
   }, true);
-  root.addEventListener("click", function (e) {
-    var p = pressed;
+  document.addEventListener("pointerup", release, true);
+  document.addEventListener("pointercancel", release, true);
+  function release() {
+    if (pressed && pressed.changed) armBlock();
     pressed = null;
-    if (!p || !p.changed || (e.target.closest && e.target.closest("[data-copy]"))) return;
-    if (!p.button.isConnected || p.button.offsetParent === null || !e.target.contains(p.button)) return;
+  }
+  root.addEventListener("click", function (e) {
+    var copyish = detail.contains(e.target) && e.target.closest && (e.target.closest("[data-copy]") || e.target.querySelector("[data-copy]"));
+    if (!copyish) return;
+    if (!blockClick) { show(changedNote, false); return; }
+    blockClick = false;
     e.preventDefault();
-    TF.copy(p.button.getAttribute("data-copy")).then(function () { TF.confirmCopy(p.button, true); }, function () { TF.confirmCopy(p.button, false); });
-  });
+    e.stopPropagation();
+    show(changedNote, true);
+    TF.announce(changedNote.textContent.trim());
+  }, true);
   rowsBody.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.hasAttribute && e.target.hasAttribute("data-extra")) { e.preventDefault(); extraChanged(e); } });
   renderPlayers();
   compute();

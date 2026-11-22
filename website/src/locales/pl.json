@@ -1415,6 +1415,7 @@
       "added": "Dodano do podziału: {name}.",
       "waiting": "Wklej tekst i kliknij Podziel, aby zobaczyć, kto komu płaci.",
       "stale": "Tekst się zmienił. Kliknij ponownie Podziel, aby zaktualizować wyniki.",
+      "copyChanged": "Kwoty się zmieniły – sprawdź przelewy i kliknij ponownie Kopiuj.",
       "total": "Łączny zysk",
       "share": "Zysk na gracza",
       "leftover": "Nie da się równo podzielić {n} gp: pozostałe monety trafiają po jednej do graczy z najwyższym bilansem (przy remisie do tego, który jest wyżej na liście), więc kończą z 1 gp więcej.",
