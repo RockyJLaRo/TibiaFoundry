@@ -12,7 +12,7 @@
  *  - any other line is a member name, with two exceptions that keep the solo Hunting Session Analyser's
  *    "Killed Monsters:" / "Looted Items:" lists from turning into members:
  *      * when the text indents anything, a member name must start in column 0 (indented non-field lines are ignored);
- *      * when nothing is indented (the TibiaPlan style), a line like "12x dragon" is never a member name.
+ *      * when nothing is indented (as in some guides' copies), a line like "12x dragon" is never a member name.
  *  - the header-only keys Session data, Session and Loot Type after a member has started are a "line" error: either a
  *    stray line before the header was read as a member (reported at that line, as the member has no fields yet) or a
  *    second session's header follows (reported at the header line).

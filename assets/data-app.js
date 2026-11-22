@@ -100,10 +100,10 @@
       retry && kind !== "notfound" && kind !== "invalid" ? h("button", { type: "button", class: "btn btn-small", onclick: retry, text: t("js.retry") }) : null);
   }
   function empty(text) { return h("p", { class: "notice notice-empty", text: text || t("js.empty") }); }
-  function sourceLine(result, original) {
+  // Every data view names its one source, TibiaData (owner's source standard of 2026-11-22: no other site is cited).
+  function sourceLine(result) {
     return h("p", { class: "source-line" },
       t("js.dataBy") + " ", ext("https://tibiadata.com/", "TibiaData"), " · ",
-      ext(original || "https://www.tibia.com/", t("js.original")), " · ",
       h("span", { text: t("js.updated", { time: fmtTime(result.fetchedAt) }) }),
       result.stale ? h("strong", { class: "stale", text: " " + t("js.stale") }) : null);
   }
@@ -404,7 +404,7 @@
       target.textContent = "";
       if (c) target.appendChild(boostCard("creature", c, 64));
       if (b) target.appendChild(boostCard("boss", b, 64));
-      target.appendChild(sourceLine({ fetchedAt: Math.min(res[0].fetchedAt, res[1].fetchedAt), stale: !!(res[0].stale || res[1].stale) }, "https://www.tibia.com/library/?subtopic=boostablebosses"));
+      target.appendChild(sourceLine({ fetchedAt: Math.min(res[0].fetchedAt, res[1].fetchedAt), stale: !!(res[0].stale || res[1].stale) }));
     }, function (e) { if (e.kind !== "aborted") { target.textContent = ""; target.appendChild(errorBox(e, function () { renderBoosted(target, signal); })); } });
   }
 
@@ -465,7 +465,7 @@
           { key: "status", label: t("js.status"), render: function (o) { return statusBadge(o.status === "online"); } },
           { key: "flags", label: t("js.notes"), get: function (o) { return [o.main ? t("js.main") : "", o.deleted ? t("js.deleted") : "", o.traded ? t("js.traded") : ""].filter(Boolean).join(", "); } }
         ], rows: others })));
-      parts.push(sourceLine(r, tibiaUrl(r.data, tibiaCharacter(c.name))));
+      parts.push(sourceLine(r));
       return parts;
     });
   };
@@ -503,7 +503,7 @@
             [t("js.worldCount"), num((w.regular_worlds || []).length + (w.tournament_worlds || []).length)]]),
         table({ caption: t("js.toolWorlds"), columns: cols, rows: w.regular_worlds || [], sort: "name", pageSize: 200 })];
       if ((w.tournament_worlds || []).length) parts.push(section(t("js.tournamentWorlds"), table({ caption: t("js.tournamentWorlds"), columns: cols, rows: w.tournament_worlds, filter: false })));
-      parts.push(sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/community/?subtopic=worlds")));
+      parts.push(sourceLine(r));
       return parts;
     });
   };
@@ -529,7 +529,7 @@
         section(t("js.onlinePlayers"), players.length ? table({ caption: t("js.onlinePlayers"), sort: "level", sortDir: -1, columns: [
           { key: "name", label: t("js.name"), render: function (x) { return link("character/" + x.name, x.name); } },
           { key: "level", label: t("js.level"), num: true }, { key: "vocation", label: t("js.vocation") }], rows: players }) : empty(t("js.nobodyOnline"))),
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/community/?subtopic=worlds&world=" + encodeURIComponent(w.name)))
+        sourceLine(r)
       ];
     });
   };
@@ -549,7 +549,7 @@
       return [h("h2", { class: "view-title", text: t("js.guildsOf", { world: g.world }) }), controls,
         section(t("js.activeGuilds", { n: num((g.active || []).length) }), (g.active || []).length ? list(g.active) : empty()),
         (g.formation || []).length ? section(t("js.formingGuilds", { n: num(g.formation.length) }), list(g.formation)) : null,
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/community/?subtopic=guilds&world=" + encodeURIComponent(g.world)))];
+        sourceLine(r)];
     }, controls);
   };
 
@@ -585,7 +585,7 @@
           [t("js.disband"), g.disband_date ? fmtDate(g.disband_date) + (g.disband_condition ? " – " + g.disband_condition : "") : null]]),
         section(t("js.members"), members.length ? memberTable : empty()),
         (g.invites || []).length ? section(t("js.invites"), h("ul", { class: "plain" }, g.invites.map(function (i) { return h("li", null, link("character/" + i.name, i.name), " – " + fmtDate(i.date)); }))) : null,
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/community/?subtopic=guilds"))
+        sourceLine(r)
       ];
     });
   };
@@ -618,7 +618,7 @@
       return [h("h2", { class: "view-title", text: t("js.toolHighscores") }), controls,
         h("p", { class: "muted", text: t("js.highscoreAge", { minutes: num(hs.highscore_age || 0) }) }),
         list.length ? table({ caption: t("js.toolHighscores"), columns: cols, rows: list, filter: false, pageSize: 50 }) : empty(),
-        pager, sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/community/?subtopic=highscores"))];
+        pager, sourceLine(r)];
     }, controls);
   };
 
@@ -644,7 +644,7 @@
       return [h("h2", { class: "view-title", text: t("js.housesIn", { town: hs.town, world: hs.world }) }), controls,
         section(t("js.housesCount", { n: num((hs.house_list || []).length) }), (hs.house_list || []).length ? list(hs.house_list) : empty()),
         section(t("js.guildhallsCount", { n: num((hs.guildhall_list || []).length) }), (hs.guildhall_list || []).length ? list(hs.guildhall_list) : empty()),
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/community/?subtopic=houses&world=" + encodeURIComponent(world)))];
+        sourceLine(r)];
     }, controls);
   };
 
@@ -666,7 +666,7 @@
             [t("js.currentBid"), s.is_auctioned ? t("js.gold", { n: num(auc.current_bid) }) : null], [t("js.bidder"), auc.current_bidder || null],
             [t("js.auctionEnd"), auc.auction_end ? fmtDate(auc.auction_end, true) : null]])),
         s.original ? h("p", { class: "muted", lang: "en", text: s.original }) : null,
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/community/?subtopic=houses&page=view&world=" + encodeURIComponent(x.world) + "&houseid=" + x.houseid))
+        sourceLine(r)
       ];
     });
   };
@@ -686,7 +686,7 @@
           { key: "last_day_players_killed", label: t("js.playersKilledDay"), num: true },
           { key: "last_week_killed", label: t("js.killedWeek"), num: true },
           { key: "last_week_players_killed", label: t("js.playersKilledWeek"), num: true }], rows: k.entries || [] }),
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/community/?subtopic=killstatistics&world=" + encodeURIComponent(k.world)))];
+        sourceLine(r)];
     }, controls);
   };
 
@@ -720,7 +720,7 @@
         c.boosted && c.boosted.name ? h("a", { class: "boost-card wide", href: route("creature/" + c.boosted.race) }, img(c.boosted.image_url, "", "boost-img", 64),
           h("span", { class: "boost-kind", text: t("js.boostedCreature") }), h("span", { class: "boost-name", text: c.boosted.name })) : null,
         cardGrid(c.creature_list || [], function (x) { return route("creature/" + x.race); }),
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/library/?subtopic=creatures"))];
+        sourceLine(r)];
     });
   };
 
@@ -741,7 +741,7 @@
           [t("js.loot"), c.is_lootable ? list(c.loot_list) : t("js.none")]]),
         c.behaviour ? section(t("js.behaviour"), h("p", { lang: "en", text: tidy(c.behaviour) })) : null,
         c.description ? section(t("js.description"), h("p", { class: "pre", lang: "en", text: tidy(c.description) })) : null,
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/library/?subtopic=creatures&race=" + encodeURIComponent(c.race)))
+        sourceLine(r)
       ];
     });
   };
@@ -775,7 +775,7 @@
           tbl.setFilter(v === "all" ? null : function (x) { return v === "rune" ? x.type_rune : v === "instant" ? x.type_instant : v === "premium" ? x.premium_only : !x.premium_only; });
         }) });
       return [h("h2", { class: "view-title", text: t("js.toolSpells") }), h("p", { class: "muted", text: t("js.formulaNote") }), tbl,
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/library/?subtopic=spells"))];
+        sourceLine(r)];
     });
   };
 
@@ -797,7 +797,7 @@
         [t("js.premium"), yesNo(i.premium_only)]])));
       if (s.has_rune_information) parts.push(section(t("js.runeInfo"), dl([[t("js.vocation"), (rune.vocation || []).join(", ")],
         [t("js.damageType"), rune.damage_type], [t("js.level"), num(rune.level)], [t("js.magicLevel"), num(rune.magic_level)]])));
-      parts.push(sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/library/?subtopic=spells&spell=" + encodeURIComponent(s.spell_id))));
+      parts.push(sourceLine(r));
       return parts;
     });
   };
@@ -810,7 +810,7 @@
         b.boosted && b.boosted.name ? h("div", { class: "boost-card wide" }, img(b.boosted.image_url, "", "boost-img", 64), h("span", { class: "boost-kind", text: t("js.boostedBoss") }), h("span", { class: "boost-name", text: b.boosted.name })) : null,
         h("p", { class: "muted", text: t("js.bossesNote") }),
         cardGrid(b.boostable_boss_list || [], null, 200),
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/library/?subtopic=boostablebosses"))];
+        sourceLine(r)];
     });
   };
 
@@ -831,7 +831,7 @@
       return [h("h2", { class: "view-title", text: t("js.toolFansites") }), h("p", { class: "muted", text: t("js.fansitesNote") }),
         section(t("js.promoted", { n: num((f.promoted || []).length) }), cards(f.promoted)),
         section(t("js.supported", { n: num((f.supported || []).length) }), cards(f.supported)),
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/community/?subtopic=fansites"))];
+        sourceLine(r)];
     });
   };
 
@@ -843,8 +843,7 @@
         h("p", { class: "news-meta" }, h("time", { datetime: n.date, text: fmtDate(n.date) }), " · ", h("span", { text: t("js.cat." + (n.category || "other")) }), isTicker ? " · " + t("js.ticker") : ""),
         isTicker ? h("p", { class: "news-ticker", lang: "en", text: headline }) :
           h("h3", { class: "news-title", lang: "en" }, link("news/" + n.id, headline, { href: (TF.site.paths && TF.site.paths.tibiaHash || "") + route("news/" + n.id) })),
-        h("p", { class: "news-links" }, isTicker ? null : link("news/" + n.id, t("js.read"), { href: (TF.site.paths && TF.site.paths.tibiaHash || "") + route("news/" + n.id), "aria-label": t("js.readNamed", { title: headline }) }),
-          isTicker ? null : " · ", n.url ? ext(n.url, t("js.original")) : null));
+        h("p", { class: "news-links" }, isTicker ? null : link("news/" + n.id, t("js.read"), { href: (TF.site.paths && TF.site.paths.tibiaHash || "") + route("news/" + n.id), "aria-label": t("js.readNamed", { title: headline }) })));
     }));
   }
 
@@ -861,7 +860,7 @@
         h("p", null, link("news/archive/90", t("js.toolArchive"), { class: "btn btn-small" })),
         section(t("js.latestNews"), items.length ? newsList(items) : empty(t("js.noNews"))),
         section(t("js.newsTicker"), ticker),
-        sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/news/?subtopic=latestnews"))];
+        sourceLine(r)];
     });
   };
 
@@ -876,9 +875,8 @@
         { key: "date", label: t("js.date"), type: "date", render: function (n) { return h("time", { datetime: n.date, text: fmtDate(n.date) }); } },
         { key: "category", label: t("js.category"), get: function (n) { return t("js.cat." + (n.category || "other")); } },
         { key: "type", label: t("js.type"), get: function (n) { return t("js.newsType." + (n.type || "news")); } },
-        { key: "news", label: t("js.headline"), render: function (n) { return n.type === "ticker" ? h("span", { lang: "en", text: tidy(n.news) }) : link("news/" + n.id, tidy(n.news), { lang: "en" }); } },
-        { key: "url", label: t("js.original"), sort: false, render: function (n) { return n.url ? ext(n.url, "Tibia.com") : null; }, get: function (n) { return n.url; } }], rows: items, pageSize: 100 });
-      return [h("h2", { class: "view-title", text: t("js.toolArchive") }), controls, tbl, sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/news/?subtopic=newsarchive"))];
+        { key: "news", label: t("js.headline"), render: function (n) { return n.type === "ticker" ? h("span", { lang: "en", text: tidy(n.news) }) : link("news/" + n.id, tidy(n.news), { lang: "en" }); } }], rows: items, pageSize: 100 });
+      return [h("h2", { class: "view-title", text: t("js.toolArchive") }), controls, tbl, sourceLine(r)];
     }, controls);
   };
 
@@ -893,8 +891,8 @@
       return [h("article", { class: "article" },
         h("p", { class: "news-meta" }, h("time", { datetime: n.date, text: fmtDate(n.date) }), " · ", t("js.cat." + (n.category || "other"))),
         h("h2", { class: "view-title", lang: "en", text: tidy(n.title || "") }), body,
-        h("p", null, n.url ? ext(n.url, t("js.readOriginal"), "btn btn-small") : null, " ", link("news", t("js.allNews"), { class: "btn btn-small btn-quiet" }))),
-        sourceLine(r, n.url || "https://www.tibia.com/news/")];
+        h("p", null, link("news", t("js.allNews"), { class: "btn btn-small btn-quiet" }))),
+        sourceLine(r)];
     });
   };
 
@@ -1013,7 +1011,7 @@
         var items = (r.data.news || []).slice(0, 6);
         list.appendChild(items.length ? newsList(items) : empty(t("js.noNews")));
         status.textContent = "";
-        status.appendChild(sourceLine(r, tibiaUrl(r.data, "https://www.tibia.com/news/?subtopic=latestnews")));
+        status.appendChild(sourceLine(r));
         el.removeAttribute("aria-busy");
       }, function (e) {
         if (e.kind === "aborted") return;
