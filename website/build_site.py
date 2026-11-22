@@ -39,6 +39,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import urllib.parse
 
@@ -105,6 +106,25 @@ MONTHS = {
     "de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember",
 }
 GROUP = {"en": ",", "pt-BR": ".", "pl": " ", "es": " ", "de": "."}
+
+
+def remove_tree(path):
+    """Removes a file or folder. On Windows the site folders come back with the ReadOnly attribute after a build (WinError 5 on
+    the next clean), so a removal refused for that clears the attribute (os.chmod S_IWRITE) and is tried once more."""
+    def retry(func, target, _exc):
+        os.chmod(target, stat.S_IWRITE)
+        func(target)
+    if os.path.isdir(path) and not os.path.islink(path):
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=retry)
+        else:
+            shutil.rmtree(path, onerror=retry)
+    else:
+        try:
+            os.remove(path)
+        except PermissionError:
+            os.chmod(path, stat.S_IWRITE)
+            os.remove(path)
 
 
 def version():
@@ -1221,8 +1241,7 @@ def main():
     for name in os.listdir(SITE):
         if name in PROTECTED:
             continue
-        path = os.path.join(SITE, name)
-        shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+        remove_tree(os.path.join(SITE, name))
 
     os.makedirs(os.path.join(SITE, "assets"), exist_ok=True)
     assets = {"hash": {}}
