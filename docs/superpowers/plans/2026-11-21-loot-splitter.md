@@ -136,3 +136,18 @@ Page (top to bottom): one-line intro; a "Paste the Party Hunt Analyser text" tex
 - [ ] **Step 1:** Clean `--strict` build, unit, i18n, contrast, full e2e, and `site_screenshots.py --routes calc-loot --out <scratchpad>` (all languages, themes, 7 viewports); open the 320 and 1440 shots in en and de, both themes.
 - [ ] **Step 2:** Append a "Results" section to this plan with the counts and the splitter comparison summary; commit `docs(loot): release check results`.
 - [ ] **Step 3:** Send the owner screenshots (paste → results, en 1440 dark and de 375 light) and ask before any push or deploy.
+
+## Results
+
+Release check on 2026-11-21, branch `loot-splitter` at f2ee0e92, clean `--strict` build (70 pages × 5 languages; the build now clears the Windows ReadOnly attribute itself).
+
+| Check | Result |
+|---|---|
+| `node --test "website/tests/unit/*.test.mjs"` | 96 / 96 pass |
+| `check_i18n.py` | Pass: 5 locales, 1033 keys each |
+| `check_contrast.py` | All pairs pass |
+| `e2e.py` (full) | 21 / 22 on the first run; `calculators` failed only with `net::ERR_ADDRESS_IN_USE` (port exhaustion after the long `responsive` run) and passed when rerun alone. `loot-splitter` passes: all 9 `lootSplit` tests through the page, 5 languages, privacy, 320 px |
+| `site_screenshots.py --routes calc-loot` | 70 / 70 captured (5 languages × 2 themes × 7 viewports); overflow 0, offscreen 0, clipped 0, mid-word 0 |
+| Splitter comparison | 9 cases × 2 splitters (tibiamaps.io, tibiaxplorer.com): per-player amounts agree apart from where the leftover coins land; our transfer count is never higher (6-player case: 4 against 5) |
+
+Not pushed, merged or deployed. Deploying needs the owner's yes.
