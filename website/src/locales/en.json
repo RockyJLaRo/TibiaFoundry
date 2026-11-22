@@ -826,7 +826,7 @@
     },
     "calculators": {
       "title": "Tibia Calculators",
-      "description": "Free Tibia calculators for experience and level, hunting time, the party share range, stamina regeneration, blessing prices and character stats. Each result shows its formula, its sources and the date it was checked."
+      "description": "Free Tibia calculators for experience and level, hunting time, the party share range, stamina regeneration, blessing prices, character stats and splitting the loot of a party hunt. Each result shows its formula, its sources and the date it was checked."
     },
     "calc-experience": {
       "title": "Tibia Experience and Level Calculator",
@@ -1331,7 +1331,7 @@
         "supplies": "Supplies",
         "balance": "Balance",
         "extra": "Extra Costs",
-        "adjusted": "Balance after Extra Costs",
+        "adjusted": "Balance After Extra Costs",
         "change": "Pays or Receives",
         "final": "Ends With"
       },
@@ -1351,9 +1351,10 @@
       "addPlayer": "Add Player",
       "added": "{name} was added to the split.",
       "waiting": "Paste the text and press Split to see who pays whom.",
+      "stale": "The text has changed. Press Split again to update the results.",
       "total": "Total Profit",
       "share": "Profit per Player",
-      "leftover": "{n} gp cannot be split evenly: one coin each stays with the players who would otherwise pay the most, so they end with 1 gp more.",
+      "leftover": "{n} gp cannot be split evenly: the leftover coins go one each to the players with the highest balances (on a tie, the one listed first), so they end with 1 gp more.",
       "check": "Settled: everyone ends with {share} gp, and all changes add up to 0.",
       "checkLeftover": "Settled: everyone ends with {share} gp ({more} gp where a leftover coin stays; leftover coins: {n}), and all changes add up to 0.",
       "perPlayer": "Per Player",

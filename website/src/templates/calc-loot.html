@@ -6,9 +6,10 @@
 <div class="wrap calc-page loot" data-loot>
   <!-- Loot split page ("form": "custom" in registry.json; page code in src/js/loot.js, not calc.js's form[data-calc]).
        Split reads the text with TFLoot.parseAnalyser and fills the player table; Extra Costs, Remove and Add Player
-       recompute at once. The results sit in one aria-live="polite" region ([data-loot-live]: the totals, the leftover
-       note and the check line); the per-player table and the transfer lines follow it. Nothing is written to the
-       address, to storage or to analytics. -->
+       recompute at once, and an edit of the text hides the results until Split is pressed again ([data-loot-stale]).
+       The results sit in one aria-live="polite" region ([data-loot-live]: the no-totals warning, the stale note, the
+       totals, the leftover note and the check line); the per-player table and the transfer lines follow it. Nothing is
+       written to the address, to storage or to analytics. -->
   <section class="calc-inputs loot-paste" aria-labelledby="loot-paste-title">
     <h2 class="calc-panel-title" id="loot-paste-title">{{t:calc.loot.pasteTitle}}</h2>
     <div class="field">
@@ -61,9 +62,10 @@
 
   <section class="calc-results framed loot-results" aria-labelledby="loot-results-title">
     <h2 class="calc-panel-title" id="loot-results-title">{{t:calc.results}}</h2>
-    <p class="loot-note" data-loot-note="totals" hidden><svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg><span>{{t:calc.loot.note.noTotals}}</span></p>
     <div class="calc-live" aria-live="polite" data-loot-live>
+      <p class="loot-note" data-loot-note="totals" hidden><svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg><span>{{t:calc.loot.note.noTotals}}</span></p>
       <p class="field-error calc-error" data-loot-calc-error hidden></p>
+      <p class="field-hint loot-stale" data-loot-stale hidden>{{t:calc.loot.stale}}</p>
       <p class="field-hint loot-waiting" data-loot-waiting>{{t:calc.loot.waiting}}</p>
       <div data-loot-results hidden>
         <div class="calc-main" aria-atomic="true"><span class="calc-label">{{t:calc.loot.total}}</span><span class="calc-value" data-loot-out="total"></span></div>
@@ -86,7 +88,7 @@
       <h3 class="loot-sub">{{t:calc.loot.transfers.title}}</h3>
       <p class="field-hint" data-loot-transfers-hint>{{t:calc.loot.transfers.hint}}</p>
       <p class="loot-none" data-loot-none hidden>{{t:calc.loot.transfers.none}}</p>
-      <ol class="loot-transfers" data-loot-transfers></ol>
+      <ol class="loot-transfers" role="list" data-loot-transfers></ol>
       <p class="loot-note" data-loot-note="minimal" hidden><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span>{{t:calc.loot.note.notMinimal}}</span></p>
       <div class="calc-actions">
         <button type="button" class="btn btn-primary" data-copy-all data-copy=""><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="copy-label">{{t:calc.loot.copyAll}}</span></button>

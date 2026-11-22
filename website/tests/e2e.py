@@ -1360,6 +1360,8 @@ LOOT_STATE = """() => { const r = document.querySelector('[data-loot]'); const q
     noteText: Object.fromEntries([...r.querySelectorAll('[data-loot-note]')].filter(vis).map(e => [e.getAttribute('data-loot-note'), e.textContent.trim()])),
     results: vis(q('[data-loot-results]')),
     calcError: vis(q('[data-loot-calc-error]')) ? q('[data-loot-calc-error]').textContent.trim() : '',
+    stale: vis(q('[data-loot-stale]')) ? q('[data-loot-stale]').textContent.trim() : '',
+    textInvalid: q('[data-loot-text]').getAttribute('aria-invalid'),
     total: out('total'), share: out('share'), leftover: out('leftover'),
     check: vis(q('[data-loot-check]')) ? q('[data-loot-check]').textContent.replace(/\\s+/g, ' ').trim() : '',
     players: [...r.querySelectorAll('[data-player]')].map(e => e.getAttribute('data-player')),
@@ -1531,6 +1533,66 @@ def loot_splitter(c, browser, base):
     st = page.evaluate(LOOT_STATE)
     c.ok(st["results"] and st["share"] and st["share"]["value"] == "18002" and extra.get_attribute("aria-invalid") is None, f"extra emptied: back to 18,002 {st['share']}")
 
+    # A pending Extra Costs edit (typed, not committed by blur or Enter) is committed by the press on a Copy button: the line's own
+    # Copy and Copy All put the NEW commands on the clipboard. At 1440x1000 the page is scrolled and Chrome's scroll anchoring
+    # keeps the button under the pointer; at 1440x2400 (not scrolled) the "Read as" line under the field pushes the results
+    # down between press and release, so the click lands next to the button (counted below).
+    tall_ctx, tall = new_page(browser, base, 1440, 2400, permissions=["clipboard-read", "clipboard-write"])
+    tall.goto(url_of(base, en, "calc-loot"))
+    off_button = 0
+    for pg, size in ((page, "1440x1000"), (tall, "1440x2400")):
+        pg.evaluate("() => { window._lootClicks = []; document.addEventListener('click', e => window._lootClicks.push(!!(e.target.closest && e.target.closest('[data-copy]'))), true); }")
+        pending_extra = pg.locator("[data-loot] [data-player='Eternal Oblivion'] [data-extra]")
+        for target, want in (("[data-transfer] [data-copy]", "transfer 69064 to Eternal Oblivion"), ("[data-copy-all]", "Bubble: transfer 69064 to Eternal Oblivion")):
+            for pos in (None, {"x": 10, "y": 2}):
+                loot_split(pg, readme)
+                pg.evaluate("navigator.clipboard.writeText('OLD')")
+                pending_extra.click()
+                pg.keyboard.type("20k")
+                pg.evaluate("window._lootClicks = []")
+                btn = pg.locator("[data-loot] " + target).first
+                btn.click(position=pos) if pos else btn.click()
+                clip = pg.evaluate("navigator.clipboard.readText()")
+                off_button += pg.evaluate("window._lootClicks").count(False)
+                st = pg.evaluate(LOOT_STATE)
+                where = f"{size}, pending extra 20k, {target} at {pos or 'centre'}"
+                c.ok(clip == want, f"{where}: clipboard {clip!r}, want {want!r}")
+                c.ok([t[1] for t in st["transfers"]] == ["transfer 69064 to Eternal Oblivion"] and st["share"]["value"] == "8002", f"{where}: shown {st['transfers']} {st['share']}")
+    c.ok(off_button > 0, "the pending-edit Copy test never released next to the moved button (the layout no longer moves it; pick another case)")
+    c.note(f"pending Extra Costs edit: {off_button} of 8 Copy clicks landed next to the moved button")
+    c.ok(not tall.console_errors, f"1440x2400: console errors {tall.console_errors[:3]}")
+    tall_ctx.close()
+    # A "Copied" confirmation does not stay on a line whose command has changed since.
+    loot_split(page, readme)
+    page.locator("[data-loot] [data-transfer] [data-copy]").first.click()
+    page.wait_for_function("() => document.querySelector('[data-loot] [data-transfer] [data-copy]').classList.contains('copied')")   # the copy confirmation is async
+    extra.fill("20k")
+    extra.dispatch_event("change")
+    label = page.locator("[data-loot] [data-transfer] [data-copy] .copy-label").first.inner_text().strip()
+    c.ok(label == text("en", "calc.loot.copyLine"), f"after the command changed, the line's Copy label {label!r} (want {text('en', 'calc.loot.copyLine')!r})")
+
+    # Editing the text without pressing Split hides the old results and their Copy buttons until Split is pressed again.
+    area = page.locator("[data-loot] [data-loot-text]")
+    for change in ("clear", "repaste", "type"):
+        loot_split(page, readme)
+        if change == "clear":
+            area.fill("")
+        elif change == "repaste":
+            area.fill(loot_fixture("constructed-3-players-remainder.txt"))
+        else:
+            area.focus()
+            page.keyboard.press("Control+End")
+            page.keyboard.type("x")
+        st = page.evaluate(LOOT_STATE)
+        stale_live = page.evaluate("() => { const e = document.querySelector('[data-loot] [data-loot-stale]'); return !!e && !!e.closest('[aria-live=\"polite\"]'); }")
+        c.ok(not st["results"] and not st["transfers"] and st["copyAll"] is None and st["stale"] == text("en", "calc.loot.stale") and stale_live,
+             f"text edited ({change}) without Split: results {st['results']}, transfers {st['transfers']}, Copy All {st['copyAll']!r}, note {st['stale']!r} in live region {stale_live}")
+    page.locator("[data-loot] [data-loot-split]").click()
+    st = page.evaluate(LOOT_STATE)
+    c.ok(not st["results"] and st["error"] and not st["stale"], f"Split after the edit reads the new text: {st['error']!r} {st['stale']!r}")
+    st = loot_split(page, loot_fixture("constructed-3-players-remainder.txt"))
+    c.ok(st["results"] and st["transfers"] and not st["stale"], f"Split after a repaste: {st['transfers']} {st['stale']!r}")
+
     # Remove and Add Player recompute (3-player text: remove Corvin Ashglade, add Hans Wurst with -50k).
     loot_split(page, loot_fixture("constructed-3-players-remainder.txt"))
     page.locator("[data-loot] [data-player='Corvin Ashglade'] [data-remove]").click()
@@ -1575,6 +1637,8 @@ def loot_splitter(c, browser, base):
     c.ok(st["error"] == text("en", "calc.loot.error.mismatch").replace("{name}", "Bubble") and not st["results"], f"member mismatch: {st['error']!r}")
     st = loot_split(page, loot_text(LOOT_NAMES[:3], [5000, -1000, 2000], totals=False))
     c.ok(st["results"] and st["notes"] == ["totals"] and st["noteText"].get("totals") == text("en", "calc.loot.note.noTotals"), f"no party totals: note {st['notes']}")
+    in_live = page.evaluate("() => !!document.querySelector('[data-loot] [data-loot-note=\"totals\"]').closest('[aria-live=\"polite\"]')")
+    c.ok(in_live and len(st["live"]) == 1, f"no party totals: the note must sit in the one polite live region ({in_live}, {st['live']})")
     st = loot_split(page, loot_text(LOOT_NAMES[:3], [5000, -1000, 2000]))
     c.ok(st["results"] and "totals" not in st["notes"], f"with party totals: no note {st['notes']}")
     big = 999999999999999
@@ -1584,6 +1648,17 @@ def loot_splitter(c, browser, base):
     st = loot_split(page, loot_text(LOOT_NAMES[:23], list(range(1, 24))))
     c.ok(st["results"] and "minimal" in st["notes"] and st["noteText"].get("minimal") == text("en", "calc.loot.note.notMinimal"), f"23 players: not-minimal note {st['notes']}")
     c.ok(len(st["finals"]) == 23 and len(st["transfers"]) >= 1, f"23 players: {len(st['finals'])} results")
+    # A parse error, then two players added by hand: the results show, the old error box and aria-invalid are gone.
+    st = loot_split(page, readme.replace("Balance: 77,067", "Balance: 77,068"))
+    c.ok(st["error"] and st["textInvalid"] == "true", f"parse error before Add Player: {st['error']!r} {st['textInvalid']!r}")
+    for name, bal in (("Hans Wurst", "10k"), ("Erna Klein", "-2k")):
+        page.locator("[data-loot] [data-add-name]").fill(name)
+        page.locator("[data-loot] [data-add-balance]").fill(bal)
+        page.locator("[data-loot] [data-add]").click()
+    st = page.evaluate(LOOT_STATE)
+    c.ok(st["results"] and [t[1] for t in st["transfers"]] == ["transfer 6000 to Erna Klein"] and not st["error"] and st["textInvalid"] is None,
+         f"after Add Player: results {st['results']} {st['transfers']}, error {st['error']!r}, aria-invalid {st['textInvalid']!r}")
+    c.ok(page.locator("[data-loot] ol.loot-transfers").get_attribute("role") == "list", "the transfer list needs role=list (list-style: none)")
     # Clear empties everything.
     page.locator("[data-loot] [data-loot-clear]").click()
     st = page.evaluate(LOOT_STATE)

@@ -182,8 +182,14 @@
  * an Extra Costs field, Remove); Add Player takes a name and a balance (a loss as a negative number). Every change of the
  * player list or of an Extra Costs field (on change, not per keystroke) recomputes the split: the balances minus the
  * extra costs go to TFFormulas.FORMULAS.lootSplit, whose transfers are checked against its final amounts before anything
- * is shown. The totals, the leftover note and the check line sit in the one polite live region; the per-player table and
- * the transfer lines ("transfer <amount> to <Name>", amount as plain digits, the name as written) follow it.
+ * is shown. The no-totals warning, the totals, the leftover note and the check line sit in the one polite live region; the
+ * per-player table and the transfer lines ("transfer <amount> to <Name>", amount as plain digits, the name as written)
+ * follow it. Copy All copies one "<Payer>: transfer <amount> to <Name>" line per transfer; each line's own Copy the bare
+ * command.
+ * Copy always copies the current result: the transfer lines are updated in place (the buttons stay the same nodes, and
+ * site.js reads data-copy at click time), and when the press on a Copy button commits a pending Extra Costs edit whose new
+ * layout moves the button away from under the pointer, the click that lands next to it still copies that button's text.
+ * Editing the pasted text hides the results (and their Copy buttons) until Split is pressed again.
  * Numbers are read and written in the page language. The page writes nothing to the address bar, storage or analytics.
  */
 (function () {
@@ -227,7 +233,7 @@
   var totalOut = $('[data-loot-out="total"]'), shareOut = $('[data-loot-out="share"]'), leftoverOut = $('[data-loot-out="leftover"]');
   var checkText = $("[data-loot-check-text]"), resultRows = $("[data-loot-result-rows]"), transfers = $("[data-loot-transfers]");
   var none = $("[data-loot-none]"), transfersHint = $("[data-loot-transfers-hint]"), copyAll = $("[data-copy-all]");
-  var noteTotals = $('[data-loot-note="totals"]'), noteMinimal = $('[data-loot-note="minimal"]');
+  var noteTotals = $('[data-loot-note="totals"]'), noteMinimal = $('[data-loot-note="minimal"]'), staleNote = $("[data-loot-stale]");
   var headers = {
     loot: t("calc.loot.col.loot"), supplies: t("calc.loot.col.supplies"), balance: t("calc.loot.col.balance"), extra: t("calc.loot.col.extra"),
     adjusted: t("calc.loot.col.adjusted"), change: t("calc.loot.col.change"), final: t("calc.loot.col.final")
@@ -235,6 +241,8 @@
 
   // players: { name, leader, loot, supplies, balance, manual, extraText, extra, extraError }
   var players = [], noTotals = false, uid = 0;
+  var splitText = "", stale = false; // the text last read by Split; stale: the text was edited since
+  var pressed = null;                // { button, changed }: the Copy button under the last press; changed: an edit was committed since
 
   // ------------------------------------------------------------------ paste and parse
   function parseError(r) {
@@ -277,6 +285,8 @@
 
   function split() {
     var value = text.value, r = L.parseAnalyser(value);
+    splitText = value;
+    stale = false;
     clearAddError();
     if (!r.ok) {
       players = [];
@@ -295,6 +305,8 @@
 
   function clearAll() {
     text.value = "";
+    splitText = "";
+    stale = false;
     players = [];
     noTotals = false;
     showError(null);
@@ -408,7 +420,10 @@
 
   function compute() {
     var problem = null, out = null, balances = players.map(function (p) { return p.balance - p.extra; });
-    if (!players.length) problem = "";
+    var waitSplit = stale && players.length > 0; // the players shown come from a text that has been edited since
+    show(staleNote, waitSplit);
+    if (waitSplit) problem = "";
+    else if (!players.length) problem = "";
     else if (players.some(function (p) { return p.extraError; })) problem = "calc.loot.error.fix";
     else if (players.length < 2) problem = "calc.loot.error.fewPlayers";
     else if (!balances.every(Number.isSafeInteger)) problem = "calc.loot.error.tooLarge";
@@ -423,11 +438,12 @@
       }
     }
     fail(problem || null);
-    show(waiting, !out && !problem);
+    show(waiting, !out && !problem && !waitSplit);
     show(noteTotals, !!out && noTotals);
     show(results, !!out);
     show(detail, !!out);
     if (!out) return;
+    if (!errorBox.hidden) showError(null); // a parse error from before players were added by hand no longer applies
 
     setText(totalOut, num(out.total)); totalOut.setAttribute("data-value", String(out.total));
     setText(shareOut, num(out.share)); shareOut.setAttribute("data-value", String(out.share));
@@ -451,24 +467,45 @@
       ]));
     });
 
-    transfers.textContent = "";
-    var all = [];
-    out.transfers.forEach(function (x) {
+    // The transfer lines are updated in place: a Copy button under the pointer stays the same node while the result changes.
+    var all = [], items = transfers.children;
+    out.transfers.forEach(function (x, i) {
       var from = players[x[0]].name, line = "transfer " + x[2] + " to " + players[x[1]].name;
       all.push(from + ": " + line);
-      var copy = el("button", { type: "button", class: "btn loot-copy", "data-copy": line },
-        [icon("copy"), el("span", { class: "copy-label", text: t("calc.loot.copyLine") }), el("span", { class: "sr-only", text: ": " + line })]);
-      transfers.appendChild(el("li", { class: "loot-transfer", "data-transfer": true, "data-from": from }, [
-        el("span", { class: "loot-payer", text: from }), el("code", { class: "loot-line", "data-transfer-line": true, text: line }), copy
-      ]));
+      var li = items[i];
+      if (!li) {
+        li = el("li", { class: "loot-transfer", "data-transfer": true }, [
+          el("span", { class: "loot-payer" }), el("code", { class: "loot-line", "data-transfer-line": true }),
+          el("button", { type: "button", class: "btn loot-copy", "data-copy": "" },
+            [icon("copy"), el("span", { class: "copy-label", text: t("calc.loot.copyLine") }), el("span", { class: "sr-only loot-copy-what" })])
+        ]);
+        transfers.appendChild(li);
+      }
+      li.setAttribute("data-from", from);
+      setText(li.querySelector(".loot-payer"), from);
+      setText(li.querySelector("[data-transfer-line]"), line);
+      setCopy(li.querySelector("[data-copy]"), line);
+      setText(li.querySelector(".loot-copy-what"), ": " + line);
     });
+    while (items.length > out.transfers.length) transfers.removeChild(transfers.lastChild);
     show(transfers, out.transfers.length > 0);
     show(transfersHint, out.transfers.length > 0);
     show(none, out.transfers.length === 0);
     show(copyAll.parentNode, out.transfers.length > 0);
     // Plain text for game chat: the names as written, normal spaces.
-    copyAll.setAttribute("data-copy", all.join("\n").replace(/[\u00a0\u202f\u2009]/g, " "));
+    setCopy(copyAll, all.join("\n").replace(/[\u00a0\u202f\u2009]/g, " "));
     show(noteMinimal, !out.minimal);
+  }
+
+  // A Copy button's text; a "Copied" confirmation still showing for an older text goes back to the button's label.
+  function setCopy(button, value) {
+    if (button.getAttribute("data-copy") === value) return;
+    button.setAttribute("data-copy", value);
+    if (!button.classList.contains("copied")) return;
+    clearTimeout(button._copyTimer);
+    button.classList.remove("copied");
+    var label = button.querySelector(".copy-label");
+    if (label && button.dataset.label) label.textContent = button.dataset.label;
   }
 
   // ------------------------------------------------------------------ events
@@ -486,13 +523,34 @@
   function extraChanged(e) {
     if (!e.target.hasAttribute || !e.target.hasAttribute("data-extra")) return;
     var tr = rowOf(e.target);
-    if (!tr) return;
+    if (!tr || tr._player.extraText === e.target.value) return;
     tr._player.extraText = e.target.value;
     readExtra(tr._player);
     showExtra(tr, tr._player);
     compute();
+    if (pressed) pressed.changed = true;
   }
   rowsBody.addEventListener("change", extraChanged);
+  text.addEventListener("input", function () {
+    var was = stale;
+    stale = text.value !== splitText;
+    if (stale !== was) compute();
+  });
+  // The press on a Copy button blurs a pending Extra Costs field, whose change recomputes (in place) before the release.
+  // When that moved the button away from under the pointer, the click lands on an element around it: copy the button's
+  // current text then (site.js copies a click on the button itself, reading data-copy at that moment).
+  root.addEventListener("pointerdown", function (e) {
+    var btn = e.target.closest && e.target.closest("[data-loot-detail] [data-copy]");
+    pressed = btn ? { button: btn, changed: false } : null;
+  }, true);
+  root.addEventListener("click", function (e) {
+    var p = pressed;
+    pressed = null;
+    if (!p || !p.changed || (e.target.closest && e.target.closest("[data-copy]"))) return;
+    if (!p.button.isConnected || p.button.offsetParent === null || !e.target.contains(p.button)) return;
+    e.preventDefault();
+    TF.copy(p.button.getAttribute("data-copy")).then(function () { TF.confirmCopy(p.button, true); }, function () { TF.confirmCopy(p.button, false); });
+  });
   rowsBody.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.hasAttribute && e.target.hasAttribute("data-extra")) { e.preventDefault(); extraChanged(e); } });
   renderPlayers();
   compute();

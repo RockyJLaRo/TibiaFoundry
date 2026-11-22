@@ -19,7 +19,8 @@ same loss). It must be correct to the gold coin and use the fewest transfers.
   line it could not read — never a crash.
 - Per player: extra costs (for example a prey card) as a manual adjustment; remove a player; add a player by hand.
 - Results: total party profit, profit per player, each player's balance and surplus/deficit, the transfers as
-  copyable `transfer <amount> to <Name>` lines (Tibia bank command, amount as plain digits), and a settlement check
+  copyable `transfer <amount> to <Name>` lines (Tibia bank command, amount as plain digits; Copy All gives one
+  `<Payer>: transfer <amount> to <Name>` line per transfer, each line's own Copy gives the bare command), and a settlement check
   (after the transfers every player holds the fair share, the remainder rule aside, and the sum of all changes is 0).
 - Fewest transfers with an exact method (not the greedy "largest pays largest" shortcut, which is not always minimal).
 - Leftover gold: when the total does not divide evenly, `share = floor(total / N)` and the `total − share × N`

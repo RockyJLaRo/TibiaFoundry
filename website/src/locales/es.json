@@ -889,7 +889,7 @@
     },
     "calculators": {
       "title": "Calculadoras de Tibia",
-      "description": "Calculadoras gratuitas de Tibia para experiencia y nivel, tiempo de caza, rango de share en party, regeneración de stamina, precio de las blessings y stats del personaje. Cada resultado muestra su fórmula, sus fuentes y la fecha en que se comprobó."
+      "description": "Calculadoras gratuitas de Tibia para experiencia y nivel, tiempo de caza, rango de share en party, regeneración de stamina, precio de las blessings, stats del personaje y reparto del botín de una caza en party. Cada resultado muestra su fórmula, sus fuentes y la fecha en que se comprobó."
     },
     "calc-experience": {
       "title": "Calculadora de experiencia y nivel de Tibia",
@@ -1414,9 +1414,10 @@
       "addPlayer": "Añadir",
       "added": "{name} se añadió al reparto.",
       "waiting": "Pega el texto y pulsa Repartir para ver quién paga a quién.",
+      "stale": "El texto ha cambiado. Pulsa Repartir de nuevo para actualizar los resultados.",
       "total": "Ganancia total",
       "share": "Ganancia por jugador",
-      "leftover": "{n} gp no se pueden repartir por igual: una moneda para cada uno se queda con los jugadores que pagarían más, así que terminan con 1 gp más.",
+      "leftover": "{n} gp no se pueden repartir por igual: las monedas sobrantes van una a una a los jugadores con el balance más alto (en caso de empate, al que aparece primero), así que terminan con 1 gp más.",
       "check": "Saldado: todos terminan con {share} gp, y todos los cambios suman 0.",
       "checkLeftover": "Saldado: todos terminan con {share} gp ({more} gp donde queda una moneda sobrante; monedas sobrantes: {n}), y todos los cambios suman 0.",
       "perPlayer": "Por jugador",

@@ -889,7 +889,7 @@
     },
     "calculators": {
       "title": "Kalkulatory Tibii",
-      "description": "Darmowe kalkulatory do Tibii: doświadczenie i poziom, czas expienia, zakres dzielenia doświadczenia w drużynie, regeneracja staminy, ceny blessingów i statystyki postaci. Każdy wynik pokazuje wzór, źródła i datę sprawdzenia."
+      "description": "Darmowe kalkulatory do Tibii: doświadczenie i poziom, czas expienia, zakres dzielenia doświadczenia w drużynie, regeneracja staminy, ceny blessingów, statystyki postaci i podział łupu z expienia w drużynie. Każdy wynik pokazuje wzór, źródła i datę sprawdzenia."
     },
     "calc-experience": {
       "title": "Kalkulator doświadczenia i poziomu w Tibii",
@@ -1414,9 +1414,10 @@
       "addPlayer": "Dodaj",
       "added": "Dodano do podziału: {name}.",
       "waiting": "Wklej tekst i kliknij Podziel, aby zobaczyć, kto komu płaci.",
+      "stale": "Tekst się zmienił. Kliknij ponownie Podziel, aby zaktualizować wyniki.",
       "total": "Łączny zysk",
       "share": "Zysk na gracza",
-      "leftover": "Nie da się równo podzielić {n} gp: po jednej monecie zostaje u graczy, którzy inaczej płaciliby najwięcej, więc kończą z 1 gp więcej.",
+      "leftover": "Nie da się równo podzielić {n} gp: pozostałe monety trafiają po jednej do graczy z najwyższym bilansem (przy remisie do tego, który jest wyżej na liście), więc kończą z 1 gp więcej.",
       "check": "Rozliczone: każdy kończy z {share} gp, a wszystkie zmiany sumują się do 0.",
       "checkLeftover": "Rozliczone: każdy kończy z {share} gp ({more} gp tam, gdzie zostaje pozostała moneta; pozostałe monety: {n}), a wszystkie zmiany sumują się do 0.",
       "perPlayer": "Na gracza",

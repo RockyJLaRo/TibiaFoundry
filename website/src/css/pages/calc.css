@@ -76,6 +76,7 @@
 .loot-add-fields .btn { justify-self: start; }
 .loot-results { display: grid; gap: 12px; padding: 18px; }
 .loot-results .calc-panel-title { margin: 0; }
+.loot-results .calc-live { display: grid; gap: 12px; }   /* the no-totals warning, the stale note and the results, one live region */
 .loot-note { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 12px; border: 1px solid var(--border-subtle); border-left: 3px solid var(--status-warning);
   border-radius: var(--radius-medium); background: var(--status-warning-soft); color: var(--text-primary); }
 .loot-note .ic { flex: none; margin-top: 2px; color: var(--status-warning); }

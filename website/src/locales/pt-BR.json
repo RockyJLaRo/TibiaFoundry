@@ -895,7 +895,7 @@
     },
     "calculators": {
       "title": "Calculadoras de Tibia",
-      "description": "Calculadoras gratuitas de Tibia para experiência e nível, tempo de hunt, faixa de share da party, regeneração de stamina, preço das blessings e stats do personagem. Cada resultado mostra a fórmula, as fontes e a data da última verificação."
+      "description": "Calculadoras gratuitas de Tibia para experiência e nível, tempo de hunt, faixa de share da party, regeneração de stamina, preço das blessings, stats do personagem e divisão do loot de uma hunt em party. Cada resultado mostra a fórmula, as fontes e a data da última verificação."
     },
     "calc-experience": {
       "title": "Calculadora de experiência e nível de Tibia",
@@ -1420,9 +1420,10 @@
       "addPlayer": "Adicionar",
       "added": "{name} foi adicionado à divisão.",
       "waiting": "Cole o texto e clique em Dividir para ver quem paga a quem.",
+      "stale": "O texto mudou. Clique em Dividir de novo para atualizar os resultados.",
       "total": "Lucro total",
       "share": "Lucro por jogador",
-      "leftover": "{n} gp não podem ser divididos igualmente: uma moeda para cada fica com os jogadores que pagariam mais, então eles terminam com 1 gp a mais.",
+      "leftover": "{n} gp não podem ser divididos igualmente: as moedas que sobram vão uma para cada um dos jogadores com os maiores balanços (em caso de empate, para quem aparece primeiro), então eles terminam com 1 gp a mais.",
       "check": "Acertado: todos terminam com {share} gp, e todas as mudanças somam 0.",
       "checkLeftover": "Acertado: todos terminam com {share} gp ({more} gp onde fica uma moeda que sobrou; moedas que sobraram: {n}), e todas as mudanças somam 0.",
       "perPlayer": "Por jogador",
