@@ -24,8 +24,8 @@ Every page has the header (the global Tibia search row on top – `registry.json
 below 1024 px, or when the labels do not fit, a drawer) and breadcrumbs on inner pages. The menu is `menu` in
 `src/registry.json`: header panels, drawer and footer link columns all come from it (`src/js/nav.js` runs the panels and
 the drawer). The footer has the brand block with the creator's email and six profiles, link groups, **Data &
-resource credits** (TibiaData thank-you with link, Tibia.com, CipSoft, TibiaWiki, fansites), links to Tibia.com, CipSoft
-and the Tibia Rules, and the copyright year (updated in the browser).
+resource credits** (TibiaData thank-you with link; the full list - TibiaData, TibiaWiki, TibiaMaps, CipSoft, Lucide - on
+the Legal page, see `ATTRIBUTION.md` for the source standard), the legal links to Tibia.com, CipSoft and the Tibia Rules, and the copyright year (updated in the browser).
 
 ## Structure
 

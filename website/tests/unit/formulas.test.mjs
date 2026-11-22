@@ -138,11 +138,15 @@ test("blessings: all 7 = 5 regular + 2 enhanced, or Inquisition + 2 enhanced (Ti
   assert.equal(b2000.allSevenInquisition, 1313500);
 });
 
-test("registry: sources have a known kind and every non-computed test names a listed source", () => {
-  const ALIAS = { tibiawiki: "tibia.fandom.com", tibiacom: "tibia.com" };
+test("registry: sources are TibiaWiki, TibiaMaps or TibiaData, have a known kind, and every non-computed test names a listed source", () => {
+  const ALIAS = { tibiawiki: "tibia.fandom.com" };
+  const APPROVED = ["tibia.fandom.com", "tibiamaps.io", "tibiadata.com", "api.tibiadata.com", "docs.tibiadata.com"];
   const host = (url) => new URL(url).hostname.replace(/^www\./, "");
   for (const f of registry.formulas) {
-    for (const s of f.sources) assert.ok(["official", "wiki", "calculator", "news"].includes(s.kind), f.id + " " + s.url + " kind " + s.kind);
+    for (const s of f.sources) {
+      assert.ok(["wiki", "calculator"].includes(s.kind), f.id + " " + s.url + " kind " + s.kind);
+      assert.ok(new URL(s.url).protocol === "https:" && APPROVED.includes(host(s.url)), f.id + ": " + s.url + " is not an approved source");
+    }
     for (const t of f.tests) {
       if (t.from === "computed") continue;
       const [kind, name] = t.from.split(":");
@@ -160,7 +164,7 @@ test("characterStats: below level 8 every character is the same; level 8 is 185 
   }
 });
 
-test("characterStats: per-level gains after level 8 (official manual for the five vocations; no vocation: TibiaWiki and GuildStats), checked at level 9 and 10", () => {
+test("characterStats: per-level gains after level 8 (TibiaWiki Hit Point, Mana Point and Capacity pages), checked at level 9 and 10", () => {
   const gains = { none: [5, 5, 10], knight: [15, 5, 25], paladin: [10, 15, 20], sorcerer: [5, 30, 10], druid: [5, 30, 10], monk: [10, 10, 25] };
   for (const [vocation, [hp, mana, cap]] of Object.entries(gains)) {
     assert.deepEqual(FORMULAS.characterStats({ level: 9, vocation }), { hp: 185 + hp, mana: 90 + mana, cap: 670 + cap }, vocation);

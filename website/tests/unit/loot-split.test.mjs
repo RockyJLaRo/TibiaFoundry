@@ -69,10 +69,10 @@ test("published 2-player waste hunt", () => {
 });
 
 test("even split", () => {
-  const r = lootSplit([69900, 37300]);
-  assert.equal(r.share, 53600);
+  const r = lootSplit([71400, 38600]);
+  assert.equal(r.share, 55000);
   assert.equal(r.leftover, 0);
-  assert.deepEqual(r.transfers, [[0, 1, 16300]]);
+  assert.deepEqual(r.transfers, [[0, 1, 16400]]);
 });
 
 test("already settled", () => {

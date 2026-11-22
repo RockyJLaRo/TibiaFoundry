@@ -627,7 +627,7 @@ def downloads(ver, checksums, sizes=None):
 
 
 # ============================================================================ calculators
-SOURCE_NAMES = {"tibia.fandom.com": "TibiaWiki", "tibia.com": "Tibia.com"}
+SOURCE_NAMES = {"tibia.fandom.com": "TibiaWiki", "tibiamaps.io": "TibiaMaps", "tibiadata.com": "TibiaData"}
 TODAY_JS_KEYS = {"home.today.countdown", "home.today.local"}   # the texts today.js writes at run time
 
 
@@ -1162,8 +1162,11 @@ def not_found_page(assets):
             "</main></body>\n</html>\n")
 
 
-SOURCE_KINDS = {"official", "wiki", "calculator", "news"}
-SOURCE_ALIASES = {"tibiawiki": "tibia.fandom.com", "tibiacom": "tibia.com"}   # a test's "from" name -> the source's host
+SOURCE_KINDS = {"wiki", "calculator"}
+# The only external sources Tibia Foundry cites for Tibia information (owner's source standard of 2026-11-22):
+# TibiaWiki, TibiaMaps and TibiaData. A formula source on any other host fails --strict.
+APPROVED_SOURCE_HOSTS = {"tibia.fandom.com", "tibiamaps.io", "tibiadata.com", "api.tibiadata.com", "docs.tibiadata.com"}
+SOURCE_ALIASES = {"tibiawiki": "tibia.fandom.com"}   # a test's "from" name -> the source's host
 
 
 def check_formulas():
@@ -1183,13 +1186,16 @@ def check_formulas():
         if len(tests) < 3:
             problems.append("%s: needs at least 3 tests (has %d)" % (fid, len(tests)))
         if not any(t.get("from") != "computed" for t in tests):
-            problems.append("%s: needs a test taken from an official source, the wiki or another calculator" % fid)
+            problems.append("%s: needs a test taken from TibiaWiki, TibiaMaps or TibiaData" % fid)
         hosts = []
         for s in f.get("sources", []):
             if s.get("kind") not in SOURCE_KINDS:
                 problems.append("%s: source %s has kind %r (allowed: %s)" % (fid, s.get("url"), s.get("kind"), ", ".join(sorted(SOURCE_KINDS))))
             host = urllib.parse.urlparse(s.get("url", "")).netloc.lower()
-            hosts.append((s.get("kind"), host[4:] if host.startswith("www.") else host))
+            host = host[4:] if host.startswith("www.") else host
+            if host not in APPROVED_SOURCE_HOSTS:
+                problems.append("%s: source %s is not TibiaWiki, TibiaMaps or TibiaData" % (fid, s.get("url")))
+            hosts.append((s.get("kind"), host))
             if s.get("label") is not None and not str(s["label"]).startswith("calc.how.label."):
                 problems.append("%s: source label %r must be a calc.how.label.* text key" % (fid, s["label"]))
         for t in tests:

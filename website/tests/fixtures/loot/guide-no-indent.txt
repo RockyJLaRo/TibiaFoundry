@@ -1,0 +1,24 @@
+# Constructed for TibiaFoundry (invented characters, 2 players, no indentation, blank lines, party Damage/Healing in the header), 2026-11-22
+Session: 02:00h
+Session data: From 2026-11-20, 14:00:00 to 16:00:00
+Loot Type: Leader
+
+Loot: 373,010
+Supplies: 236,897
+Balance: 136,113
+Damage: 166,755
+Healing: 52,158
+
+Ardent Vale (Leader)
+Loot: 214,750
+Supplies: 131,920
+Balance: 82,830
+Damage: 95,310
+Healing: 22,040
+
+Mossy Quill
+Loot: 158,260
+Supplies: 104,977
+Balance: 53,283
+Damage: 71,445
+Healing: 30,118

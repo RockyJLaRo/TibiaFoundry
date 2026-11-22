@@ -609,8 +609,9 @@ def news(c, browser, base):
     wait_app(page)
     article = json.load(open(os.path.join(kit.FIXTURES, "newsarticle.json"), encoding="utf-8"))["news"]
     c.ok(page.locator("#app article h2").inner_text().strip() == article["title"].strip() or "/news/" in page.url, "news article opens")
-    orig = page.locator("#app article a.btn[target=_blank]")
-    c.ok(orig.count() == 1 and orig.get_attribute("href").startswith("https://www.tibia.com/news/"), "link to the original article")
+    # Source standard (2026-11-22): TibiaData is the only source the data views name; no "original on Tibia.com" link.
+    c.ok(page.locator("#app article a.btn[target=_blank]").count() == 0, "no external 'read the original' button")
+    c.ok(page.locator("#app .source-line a").evaluate_all("as => as.map(a => a.href)") == ["https://tibiadata.com/"], "article source line names TibiaData only")
     c.ok(page.locator("#app article script, #app article iframe, #app article [onerror], #app article [onclick]").count() == 0, "article sanitized")
     # Refresh button and failure handling.
     calls_before = len(ctx.api_calls)
@@ -1028,13 +1029,14 @@ def calculators(c, browser, base):
     if not c.ok(calc_pages and hub, "registry needs the calculators hub and at least one page with \"calc\""):
         return
     verified, refused = 0, []
-    # No coin-seller / gambling-promo source (removed in the final review) and no uncaptured calculator on any built page.
+    # No coin-seller / gambling-promo source (removed in the final review), no uncaptured calculator and no source removed by
+    # the source standard of 2026-11-22 (only TibiaWiki, TibiaMaps and TibiaData are cited) on any built page.
     banned = []
     for folder, _, files in os.walk(os.path.join(kit.WEBSITE, "site")):
         for name in files:
             if name.endswith((".html", ".js")):
                 text = open(os.path.join(folder, name), encoding="utf-8", errors="replace").read()
-                banned += [os.path.relpath(os.path.join(folder, name), kit.WEBSITE) + ":" + m for m in set(re.findall(r"tibiawatch|intibia|exevopan|etienreseller|codingace", text, re.I))]
+                banned += [os.path.relpath(os.path.join(folder, name), kit.WEBSITE) + ":" + m for m in set(re.findall(r"tibiawatch|intibia|exevopan|etienreseller|codingace|tibiapal|tibiaroute|guildstats|tibiastats|tibiaxplorer|tibiaplan", text, re.I))]
     c.ok(not banned, f"built site names removed sources: {banned[:5]}")
     for lang in kit.LANGUAGES:
         code = lang["code"]
@@ -1122,7 +1124,9 @@ def calculators(c, browser, base):
                     c.ok(links.count() == len(FORMULA_REGISTRY[fid]["sources"]), f"{where}: {fid} shows {links.count()} sources")
                     labelled = sum(1 for s in FORMULA_REGISTRY[fid]["sources"] if s.get("label"))
                     c.ok(how.locator("[data-source-label]").count() == labelled, f"{where}: {fid} shows {how.locator('[data-source-label]').count()} source qualifiers, expected {labelled}")
-                    c.ok(not re.search(r"tibiawatch|intibia|exevopan|etienreseller|codingace", how.inner_html(), re.I), f"{where}: {fid} links a removed promo/uncaptured source")
+                    hosts = [urllib.parse.urlsplit(links.nth(i).get_attribute("href")).hostname for i in range(links.count())]
+                    c.ok(all(h in ("tibia.fandom.com", "tibiamaps.io", "tibiadata.com", "api.tibiadata.com", "docs.tibiadata.com") for h in hosts),
+                         f"{where}: {fid} cites a source that is not TibiaWiki, TibiaMaps or TibiaData: {hosts}")
                     c.ok(all(links.nth(i).get_attribute("target") == "_blank" and "noopener" in links.nth(i).get_attribute("rel") and "noreferrer" in links.nth(i).get_attribute("rel")
                              for i in range(links.count())), f"{where}: {fid} source links need target=_blank rel=noopener noreferrer")
                     checked = how.locator(".how-checked time")

@@ -1,5 +1,10 @@
 # Official Tibia fansite research
 
+> **Superseded source notes (2026-11-22).** This is a dated record and is kept as written. Under the owner's source
+> standard of 2026-11-22, TibiaData, TibiaWiki and TibiaMaps are the only external sources Tibia Foundry uses or cites;
+> any other site this record names as a source, reference or calculator check is no longer cited anywhere on the site
+> or in `website/src/formulas.json`. Current sources: `website/ATTRIBUTION.md`.
+
 **Research date:** 17 November 2026, 23:20–00:40 US Eastern (18 November 2026 UTC).
 **Source of truth:** https://www.tibia.com/community/?subtopic=fansites – read live in the in-app browser (Chromium) on the research date.
 **Cross-check:** TibiaData API `GET https://api.tibiadata.com/v4/fansites` (timestamp 2026-11-18T04:25:33Z) – identical list.

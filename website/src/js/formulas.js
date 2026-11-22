@@ -151,10 +151,10 @@
     },
     // Maximum hit points, mana and capacity of a character with no equipment or Wheel of Destiny bonus, assuming the vocation
     // was chosen at level 8. Below level 8 every character gains 5 hit points, 5 mana and 10 oz per level from 150 / 55 / 600;
-    // that gives 185 / 90 / 670 at level 8. Each level after 8 adds the vocation's gain (official manual, "Vocation Specific Data", for the
-    // five vocations; no vocation: TibiaWiki's calculator and GuildStats' hit points and mana). Capacity includes the +200 base of the
-    // October 2025 update (CipSoft news of 15 October 2025: release "scheduled for ... Tuesday, October 21st"). Monk mana follows from the
-    // Monk's +10 per level (official manual), not from TibiaWiki's Formulae page, whose 5(2L - 9) disagrees with every other source.
+    // that gives 185 / 90 / 670 at level 8. Each level after 8 adds the vocation's gain (TibiaWiki's Hit Point, Mana Point and
+    // Capacity pages). Capacity includes the +200 base of the October 2025 update, and every value matches TibiaWiki's Character
+    // Stats Calculator. Monk mana follows from the Monk's +10 per level (TibiaWiki's Mana Point page and that calculator), not from
+    // TibiaWiki's Formulae page, whose 5(2L - 9) and pre-update capacity disagree with both.
     characterStats: function (i) {
       var GAIN = {
         none: [5, 5, 10], knight: [15, 5, 25], paladin: [10, 15, 20],

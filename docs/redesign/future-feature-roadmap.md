@@ -1,5 +1,10 @@
 # Tibia Foundry – future feature roadmap
 
+> **Superseded source notes (2026-11-22).** This is a dated record and is kept as written. Under the owner's source
+> standard of 2026-11-22, TibiaData, TibiaWiki and TibiaMaps are the only external sources Tibia Foundry uses or cites;
+> any other site this record names as a source, reference or calculator check is no longer cited anywhere on the site
+> or in `website/src/formulas.json`. Current sources: `website/ATTRIBUTION.md`.
+
 Built from `official-fansite-research.md` and `tibia-tools-ecosystem-research.md` (research of 17–18 November 2026).
 **Status 2026-11-19: items #1, #2, #3, #6, #7, #9, #10 and #11 shipped in calculators batch 1 (see `docs/superpowers/reports/2026-11-calculators-batch1.md`); all other items are still not implemented.** "Researched" items cite observed tools or gaps;
 "Speculative" items are ideas that still need demand evidence.

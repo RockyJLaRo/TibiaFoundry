@@ -1,5 +1,10 @@
 # Calculators batch 1 – release report (2026-11-19)
 
+> **Superseded source notes (2026-11-22).** This is a dated record and is kept as written. Under the owner's source
+> standard of 2026-11-22, TibiaData, TibiaWiki and TibiaMaps are the only external sources Tibia Foundry uses or cites;
+> any other site this record names as a source, reference or calculator check is no longer cited anywhere on the site
+> or in `website/src/formulas.json`. Current sources: `website/ATTRIBUTION.md`.
+
 Branch `calculators` (from `website-redesign`). Design: `docs/superpowers/specs/2026-11-18-calculators-design.md`. Nothing is pushed or deployed; that waits for the owner's approval.
 This report includes the final review's fix wave (findings in `.superpowers/sdd/2026-11-18-calculators-batch1/final-fix-brief.md`).
 

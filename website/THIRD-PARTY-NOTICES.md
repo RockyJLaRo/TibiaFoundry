@@ -145,5 +145,5 @@ Tools used to build and test the site (not distributed with it):
 | Playwright for Python 1.55 + Chromium | Apache-2.0 (Chromium: BSD-3-Clause and others) | `tests/e2e.py`, `tests/site_screenshots.py` |
 | Node.js 22 (`node --test`) | MIT | `tests/unit/tibiadata.test.mjs` |
 
-Data and content providers (TibiaData, Tibia.com, CipSoft, TibiaWiki, fansites) are credited in `ATTRIBUTION.md` and in
-the footer of every page.
+Data sources (TibiaData, TibiaWiki, TibiaMaps) and the rights holder (CipSoft) are credited in `ATTRIBUTION.md` and on
+the Legal page. None of the software above is a source of Tibia information.

@@ -18,7 +18,7 @@ function fixture(name) {
 }
 const readme = fixture("party-session-readme.txt");
 const spec = fixture("parse-tibia-analyser-spec.txt");
-const plan = fixture("tibiaplan-guide.txt");
+const plan = fixture("guide-no-indent.txt");
 
 const m = (name, leader, loot, supplies, balance, damage, healing) =>
   ({ name, leader, loot, supplies, balance, damage, healing });
@@ -43,12 +43,12 @@ test("parse-tibia-analyser fixture (tab indent, waste hunt)", () => {
   });
 });
 
-test("TibiaPlan fixture (no indent, blank lines, party Damage/Healing in header)", () => {
+test("guide sample without indentation (blank lines, party Damage/Healing in header)", () => {
   assert.deepEqual(parseAnalyser(plan), {
     ok: true, lootType: "leader", session: "02:00h",
     members: [
-      m("Plutarrch", true, 165300, 95400, 69900, 82400, 18200),
-      m("Bhaen", false, 120100, 82800, 37300, 60180, 16900),
+      m("Ardent Vale", true, 214750, 131920, 82830, 95310, 22040),
+      m("Mossy Quill", false, 158260, 104977, 53283, 71445, 30118),
     ],
   });
 });
@@ -115,7 +115,7 @@ test("errors: bad number", () => {
 });
 
 test("errors: line numbers count the original text (blank lines, BOM)", () => {
-  const text = "﻿\n\n" + plan.replace("Balance: 69,900", "Balance: abc");
+  const text = "﻿\n\n" + plan.replace("Balance: 82,830", "Balance: abc");
   const r = parseAnalyser(text);
   assert.equal(r.error, "line");
   assert.equal(r.text, "Balance: abc");
@@ -143,8 +143,8 @@ test("errors: duplicate (two sessions pasted)", () => {
 const lineErr = (r, text) => { assert.equal(r.ok, false); assert.equal(r.error, "line"); if (text) assert.equal(r.text, text); return r; };
 
 test("stray indent on a name in a flat text is an error, not a merge", () => {
-  const text = plan.replace("Balance: 107,200\n", "").replace("\nBhaen", "\n Bhaen");
-  lineErr(parseAnalyser(text), "Bhaen");
+  const text = plan.replace("Balance: 136,113\n", "").replace("\nMossy Quill", "\n Mossy Quill");
+  lineErr(parseAnalyser(text), "Mossy Quill");
 });
 
 test("repeated key in a member or in the header is an error", () => {
@@ -216,7 +216,7 @@ test("a second session's header after the members is an error at that header lin
 test("registry: the lootSplit tests' balances are the fixtures' balances, in registry order", () => {
   const registry = JSON.parse(readFileSync(path.join(website, "src", "formulas.json"), "utf8"));
   const tests = registry.formulas.find((f) => f.id === "lootSplit").tests;
-  const files = ["party-session-readme", "parse-tibia-analyser-spec", "tibiaplan-guide", "constructed-3-players-remainder",
+  const files = ["party-session-readme", "parse-tibia-analyser-spec", "guide-no-indent", "constructed-3-players-remainder",
     "constructed-4-players-zero", "constructed-4-players-tie", "constructed-5-players-waste", "constructed-6-players-exact",
     "constructed-10-players"];
   assert.equal(tests.length, files.length);

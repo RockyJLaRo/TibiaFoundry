@@ -467,7 +467,7 @@
     "q9": "Czy Tibia Foundry jest powiązany z CipSoft lub Fandom?",
     "a9": "Nie. To niezależny projekt społeczności, niepowiązany z CipSoft GmbH ani Fandom i nieposiadający ich poparcia. Nie należy do programu Fansite Programme firmy CipSoft.",
     "q10": "Skąd pochodzą dane z Tibii online?",
-    "a10": "Z TibiaData, darmowego publicznego API opartego na Tibia.com. Twoja przeglądarka pyta TibiaData bezpośrednio; ta strona nie ma własnego serwera i nie zapisuje niczego o Twoich wyszukiwaniach."
+    "a10": "Z TibiaData, darmowego publicznego API z danymi Tibii. Twoja przeglądarka pyta TibiaData bezpośrednio; ta strona nie ma własnego serwera i nie zapisuje niczego o Twoich wyszukiwaniach."
   },
   "footer": {
     "repository": "Repozytorium na GitHubie",
@@ -519,12 +519,11 @@
     "errNotFound": "TibiaData nie ma wpisu o tej nazwie. Sprawdź pisownię – nazwy postaci, gildii i światów muszą być dokładne.",
     "errInvalid": "Zapytanie jest nieprawidłowe. Sprawdź nazwę lub wybrane opcje.",
     "errNetwork": "Nie można połączyć się z TibiaData. Sprawdź połączenie i spróbuj ponownie.",
-    "errServer": "TibiaData lub Tibia.com teraz nie odpowiada. Spróbuj ponownie za kilka minut.",
+    "errServer": "TibiaData teraz nie odpowiada. Spróbuj ponownie za kilka minut.",
     "errRateLimit": "Zbyt wiele zapytań w krótkim czasie. Poczekaj chwilę i spróbuj ponownie.",
     "errMalformed": "TibiaData wysłało odpowiedź, której ta strona nie potrafi odczytać. Spróbuj później.",
     "unknownRoute": "Ta strona danych z Tibii nie istnieje.",
     "dataBy": "Dane:",
-    "original": "Oryginał na Tibia.com",
     "updated": "pobrano o {time}",
     "stale": "(starsza kopia – brak połączenia z TibiaData)",
     "search": "Szukaj",
@@ -583,7 +582,7 @@
     "toolFansites": "Fansite’y",
     "toolFansitesText": "Oficjalne fansite’y promoted i supported Tibii.",
     "toolNews": "Wiadomości z Tibii",
-    "toolNewsText": "Najnowsze wiadomości i news tickery z Tibia.com.",
+    "toolNewsText": "Najnowsze wiadomości i news tickery, przez TibiaData.",
     "toolArchive": "Archiwum wiadomości",
     "toolArchiveText": "Wszystkie wiadomości z ostatnich dni, miesięcy lub roku.",
     "name": "Nazwa",
@@ -622,7 +621,7 @@
     "assistedBy": "z pomocą",
     "summonOf": "przywołaniec {name}",
     "noDeaths": "Brak ostatnich śmierci.",
-    "deathsTruncated": "Tibia.com pokazuje tylko najnowsze śmierci; starsze nie są wyświetlane.",
+    "deathsTruncated": "Dostępne są tylko najnowsze śmierci; starsze nie są wyświetlane.",
     "achievements": "Wyświetlane osiągnięcia",
     "grade": "Stopień {n}",
     "secret": "sekretne",
@@ -679,7 +678,7 @@
     "previous": "Poprzednia",
     "next": "Następna",
     "pageOf": "Strona {page} z {total}",
-    "highscoreAge": "Highscores aktualizuje Tibia.com; ta lista ma {minutes} min.",
+    "highscoreAge": "Highscores nie są na żywo; ta lista ma {minutes} min.",
     "hs": {
       "experience": "Doświadczenie",
       "magiclevel": "Poziom magii",
@@ -734,7 +733,7 @@
     "bidder": "Najwyższa oferta",
     "auctionEnd": "Koniec aukcji",
     "killsOn": "Statystyki zabójstw: {world}",
-    "killsPeriod": "Liczby z ostatniego dnia i ostatnich siedmiu dni, tak jak publikuje je Tibia.com.",
+    "killsPeriod": "Liczby z ostatniego dnia i ostatnich siedmiu dni, z TibiaData.",
     "killedLastDay": "Stwory zabite przez graczy, ostatni dzień",
     "playersKilledLastDay": "Zabici gracze, ostatni dzień",
     "killedLastWeek": "Stwory zabite przez graczy, ostatni tydzień",
@@ -800,7 +799,6 @@
     "ticker": "ticker",
     "read": "Czytaj",
     "readNamed": "Czytaj: {title}",
-    "readOriginal": "Czytaj na Tibia.com",
     "allNews": "Wszystkie wiadomości",
     "noNews": "W tym okresie nie ma wiadomości.",
     "period": "Okres",
@@ -915,20 +913,19 @@
   "credits": {
     "title": "Źródła danych i zasobów",
     "tibiadata": "Dziękujemy {link} za udostępnianie danych z Tibii używanych na tej stronie.",
-    "tibiacom": "{link} – oficjalna strona Tibii, pierwotne źródło wiadomości, informacji o postaciach, światach, gildiach, domach, stworach i czarach oraz towarzyszących im obrazów.",
     "cipsoft": "{link} – Tibia, jej grafiki i dane są © CipSoft GmbH; pojawiają się na zrzutach ekranu programu i w widokach danych.",
-    "tibiawiki": "{link} – wiki społeczności, dla której powstał Tibia Foundry (żadne treści z wiki nie są kopiowane na tę stronę).",
-    "fansites": "{link} – katalog fansite’ów pokazuje oficjalne fansite’y promoted i supported Tibii, tak jak publikuje je Tibia.com.",
+    "tibiawiki": "{link} – wiki społeczności, dla której powstał Tibia Foundry. Wzory kalkulatorów są sprawdzane z jej stronami, a każdy kalkulator linkuje strony, z których korzysta (żadne treści z wiki nie są kopiowane na tę stronę).",
+    "tibiamaps": "{link} – jego kalkulator podziału łupu drużyny to niezależne sprawdzenie wyników Podziału łupu.",
     "independent": "Tibia Foundry to niezależny projekt fanowski. Żaden z tych dostawców go nie sponsoruje, nie popiera ani nie jest z nim powiązany.",
     "lucide": "{link} – otwarty zestaw ikon (licencja ISC) użyty w ikonach interfejsu tej strony."
   },
   "home": {
     "news": {
       "title": "Tibia News & Updates",
-      "lead": "Najnowsze wiadomości z Tibia.com, odświeżane automatycznie.",
+      "lead": "Najnowsze wiadomości z Tibii przez TibiaData, odświeżane automatycznie.",
       "refresh": "Odśwież",
       "archive": "Archiwum wiadomości",
-      "noscript": "Włącz JavaScript, aby zobaczyć tutaj najnowsze wiadomości z Tibii, lub przeczytaj je na Tibia.com."
+      "noscript": "Włącz JavaScript, aby zobaczyć tutaj najnowsze wiadomości z Tibii."
     },
     "tools": {
       "all": "Wszystkie narzędzia"
@@ -993,7 +990,7 @@
     },
     "online": {
       "title": "Darmowe narzędzia online",
-      "lead": "Kalkulatory z wzorami i źródłami oraz aktualne dane społeczności z Tibia.com przez TibiaData – bez pobierania i bez konta.",
+      "lead": "Kalkulatory z wzorami i źródłami oraz aktualne dane społeczności z TibiaData – bez pobierania i bez konta.",
       "allCalcs": "Wszystkie kalkulatory"
     },
     "builders": {
@@ -1014,7 +1011,7 @@
     "start": "Pierwsze kroki z programem",
     "data": {
       "title": "Jak korzystać z narzędzi danych Tibii",
-      "lead": "Strony Dane z Tibii pokazują aktualne informacje z TibiaData, które pobiera je z Tibia.com. Wszystko działa w Twojej przeglądarce.",
+      "lead": "Strony Dane z Tibii pokazują aktualne informacje z TibiaData. Wszystko działa w Twojej przeglądarce.",
       "step1": {
         "title": "Szukaj",
         "text": "Wpisz nazwę postaci w wyszukiwarce na górze dowolnej strony albo otwórz Światy, Gildie lub Highscores i wybierz świat."
@@ -1028,8 +1025,8 @@
         "text": "Skopiuj nazwę, wartość lub całą tabelę jako wikitekst albo CSV i wklej do TibiaWiki lub arkusza kalkulacyjnego."
       },
       "step4": {
-        "title": "Sprawdź oryginał",
-        "text": "Każdy widok prowadzi do tej samej strony na Tibia.com i pokazuje, kiedy dane zostały pobrane."
+        "title": "Sprawdź źródło",
+        "text": "Każdy widok podaje swoje źródło, TibiaData, i pokazuje, kiedy dane zostały pobrane."
       }
     },
     "docs": {
@@ -1126,10 +1123,10 @@
   },
   "tibia": {
     "title": "Narzędzia Tibii",
-    "lead": "Postacie, światy, gildie, highscores, domy, statystyki zabójstw, stwory, czary i wiadomości – na żywo z TibiaData, z linkiem do oryginału na Tibia.com.",
+    "lead": "Postacie, światy, gildie, highscores, domy, statystyki zabójstw, stwory, czary i wiadomości – na żywo z TibiaData.",
     "sections": "Działy danych z Tibii",
     "overview": "Przegląd",
-    "noscript": "Te narzędzia potrzebują JavaScriptu, aby pobrać dane z TibiaData. Wszystko można też sprawdzić na Tibia.com."
+    "noscript": "Te narzędzia potrzebują JavaScriptu, aby pobrać dane z TibiaData."
   },
   "notice": {
     "title": "Ważna informacja o pobieraniu",
@@ -1223,9 +1220,9 @@
       "originalTitle": "Stworzone przez Tibia Foundry",
       "original": "Teksty tej strony, program na PC i jego zrzuty ekranu oraz pixel art tej strony.",
       "officialTitle": "Oficjalne informacje CipSoft",
-      "official": "Wiadomości, postacie, światy, highscores, domy, stworzenia i czary pochodzą z Tibia.com i są © CipSoft GmbH; każdy widok prowadzi do oryginału.",
+      "official": "Wiadomości, postacie, światy, highscores, domy, stworzenia i czary są © CipSoft GmbH.",
       "externalTitle": "Dane zewnętrzne",
-      "external": "TibiaData udostępnia dane z Tibia.com jako API; każdy widok podaje to źródło i czas pobrania danych.",
+      "external": "TibiaData udostępnia te dane jako API; każdy widok podaje TibiaData jako źródło i czas pobrania danych.",
       "communityTitle": "Treści społeczności",
       "community": "Linki do TibiaWiki i fansite'ów prowadzą do treści ich autorów; nic z nich nie jest tu kopiowane ani tłumaczone.",
       "artTitle": "Grafiki innych podmiotów",
@@ -1238,7 +1235,7 @@
       "title": "Kalkulatory Tibii",
       "lead": "Zaplanuj kolejne poziomy i expienie. Każdy kalkulator pokazuje, jak liczy, skąd pochodzą jego liczby i kiedy ostatnio je sprawdzono.",
       "all": "Wszystkie kalkulatory",
-      "verified": "Każdy wzór przed publikacją jest sprawdzany z oficjalnym źródłem Tibii lub z TibiaWiki oraz z co najmniej jedną niezależną wartością. Wyniki są liczone w Twojej przeglądarce."
+      "verified": "Każdy wzór przed publikacją jest sprawdzany z TibiaWiki lub TibiaMaps, z co najmniej jedną podaną tam wartością. Wyniki są liczone w Twojej przeglądarce."
     },
     "inputs": "Twoje dane",
     "results": "Wynik",
@@ -1268,19 +1265,11 @@
       "sources": "Źródła",
       "checked": "Sprawdzono {checked}",
       "kind": {
-        "official": "oficjalne",
         "wiki": "wiki",
-        "calculator": "kalkulator",
-        "news": "wiadomość"
+        "calculator": "kalkulator"
       },
       "label": {
-        "shareTibiapal": "dla poziomu 1 podaje 1 jako najniższy poziom, tabela 0",
-        "staminaTibiapal": "tylko czas regeneracji, bez 10 minut po wylogowaniu",
-        "blessingsTibiapal": "zaokrąglone do tysięcy złota; nieużywane poniżej poziomu 30, gdzie pokazuje ujemne ceny",
-        "statsGuildstats": "tylko punkty życia i mana; jego udźwig pochodzi sprzed aktualizacji z października 2025",
-        "newsTibiaroute": "kopia wiadomości CipSoftu z 15 października 2025 na TibiaRoute",
-        "lootTibiamaps": "pozostałe po zaokrągleniu monety mogą trafić do innych graczy",
-        "lootTibiaxplorer": "zaokrągla udział do najbliższej monety; pozostałe monety mogą trafić do innych graczy"
+        "lootTibiamaps": "pozostałe po zaokrągleniu monety mogą trafić do innych graczy"
       }
     },
     "experience": {

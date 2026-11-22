@@ -1,8 +1,9 @@
 # TibiaData integration – tibiafoundry.com 9.0.5
 
 The Tibia data pages (`/tibia/`, `/<lang>/tibia/`) and the home page's *Tibia News & Updates* and *Boosted today* use the
-public [TibiaData](https://tibiadata.com/) API. TibiaData is a private project that serves information from
-[Tibia.com](https://www.tibia.com/) as JSON; it is not part of Tibia Foundry and does not endorse it.
+public [TibiaData](https://tibiadata.com/) API. TibiaData is a private project that serves Tibia information as JSON; it
+is not part of Tibia Foundry and does not endorse it. It is the only source the data views name (source standard of
+2026-11-22, see `ATTRIBUTION.md`).
 
 ## Version decision (verified 2026-11-17)
 
@@ -15,7 +16,7 @@ public [TibiaData](https://tibiadata.com/) API. TibiaData is a private project t
 | Browser access (CORS) | `Access-Control-Allow-Origin: *` – the visitor's browser calls the API directly; no proxy, no key, no backend |
 | Rate limits | none in production (highscores in "restricted mode"); https://tibiadata.com/faq/ |
 | TibiaData's cache | Cloudflare: 60 s worlds; 120 s guilds; 300 s characters, houses, kill statistics, news; 900 s bosses, creatures, fansites, highscores, spells |
-| Attribution | TibiaData's data is based on tibia.com; Tibia is © CipSoft GmbH. The site thanks TibiaData with a link in the footer of every page and names it, with a link, under every data view |
+| Attribution | Tibia is © CipSoft GmbH. The site thanks TibiaData with a link in the footer of every page and names it, with a link, under every data view |
 
 ## Capability matrix
 
@@ -44,10 +45,10 @@ shorter than TibiaData's own. *Tests*: unit = `tests/unit/tibiadata.test.mjs` (f
 | `news/newsticker` | news tickers of 90 days | – | as above | News (`#/news`, ticker section) | 1 200 s | unit, shots | implemented |
 | `news/archive/{days}` | archive | days (30/90/180/365 offered; 1–3650 accepted) | as above | News archive (`#/news/archive/<days>`) | 1 800 s | unit, shots | implemented |
 | `news/archive` | archive of 90 days | – | – | same data as `news/archive/90`, which the site uses | – | – | not used (duplicate) |
-| `news/id/{news_id}` | one article | id | title, date, category, url, content_html (sanitized), content (fallback) | Article (`#/news/<id>`) with link to the original | 1 800 s | unit, e2e (sanitized, original link), sanitizer cases, shots | implemented |
+| `news/id/{news_id}` | one article | id | title, date, category, url, content_html (sanitized), content (fallback) | Article (`#/news/<id>`) | 1 800 s | unit, e2e (sanitized, TibiaData as the only source), sanitizer cases, shots | implemented |
 
-Not available in the API (and therefore not shown, never invented): character history beyond Tibia.com's own fields (only
-former names/worlds and the recent deaths Tibia.com lists), guild histories, auction history, creature locations and
+Not available in the API (and therefore not shown, never invented): character history beyond the API's own fields (only
+former names/worlds and the recent deaths it lists), guild histories, auction history, creature locations and
 difficulty.
 
 ## Architecture
@@ -62,7 +63,7 @@ difficulty.
   forms, SVG/MathML, event handlers, `style`/`class`/`id` removed). 18 malicious and legitimate cases in
   `tests/fixtures/sanitizer-cases.json`, run in Chromium by `tests/e2e.py`.
 * `src/js/data-app.js` – hash router (routes from `registry.json` `dataRoutes`), views, loading skeletons, empty
-  states, error messages with retry, "Data: TibiaData · Original on Tibia.com · fetched at" line under every view,
+  states, error messages with retry, "Data: TibiaData · fetched at" line under every view,
   sortable/filterable tables that become cards on phones, copy as wikitext/CSV (CSV cells that start with `= + - @` are
   prefixed so spreadsheets never run them as formulas).
 * Searches are never stored. The only stored data: the cache (sessionStorage, this tab), the chosen language, theme and
@@ -73,6 +74,6 @@ difficulty.
 `tests/record_fixtures.py` records real v5 responses for the canonical examples in `registry.json` `fixtures` – character
 **Roc ky**, world **Antica**, guild **Crusaders of Might and Magic**, house **Antica/Thais 10301**, creature **demon**,
 spell **lighthealing**, news **9050**, and a missing character for the 404 case – into `tests/fixtures/tibiadata/`
-(manifest with recording time and API release). They are public Tibia.com data and are used only by the tests and the
+(manifest with recording time and API release). They are public Tibia data and are used only by the tests and the
 screenshot generator, which answer `api.tibiadata.com` from them inside the test browser. The production site has no test
 mode and never loads them (`tests/e2e.py` check *no-fixture-leak*).

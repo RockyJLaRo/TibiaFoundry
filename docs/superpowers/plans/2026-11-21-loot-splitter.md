@@ -1,5 +1,10 @@
 # Loot Splitter Implementation Plan
 
+> **Superseded source notes (2026-11-22).** This is a dated record and is kept as written. Under the owner's source
+> standard of 2026-11-22, TibiaData, TibiaWiki and TibiaMaps are the only external sources Tibia Foundry uses or cites;
+> any other site this record names as a source, reference or calculator check is no longer cited anywhere on the site
+> or in `website/src/formulas.json`. Current sources: `website/ATTRIBUTION.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A `/calculators/loot-split/` page that reads a pasted Party Hunt Analyser text and gives each player's balance, the fair share and the fewest exact bank transfers, in 5 languages.

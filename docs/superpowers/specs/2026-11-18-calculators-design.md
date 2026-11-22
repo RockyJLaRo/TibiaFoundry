@@ -1,5 +1,10 @@
 # Tibia Foundry calculators – design (18 November 2026)
 
+> **Superseded source notes (2026-11-22).** This is a dated record and is kept as written. Under the owner's source
+> standard of 2026-11-22, TibiaData, TibiaWiki and TibiaMaps are the only external sources Tibia Foundry uses or cites;
+> any other site this record names as a source, reference or calculator check is no longer cited anywhere on the site
+> or in `website/src/formulas.json`. Current sources: `website/ATTRIBUTION.md`.
+
 Status: draft for approval. Source material: `docs/redesign/future-feature-roadmap.md` (backlog #1–#11),
 `docs/redesign/tibia-tools-ecosystem-research.md` (tested competitors), raw tests in `Work_Redesign\research\calc-tests\`.
 
