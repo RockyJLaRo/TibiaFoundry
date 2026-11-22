@@ -21,7 +21,8 @@ Builds tibiafoundry.com (version from src/Directory.Build.props) into website/si
 * src/ui-icons.svg (interface icons: a Lucide subset, ISC licence, written by website/art/icons.py) is inlined in every page;
 * calculators: a page with "calc" (formula ids of src/formulas.json) loads formulas.js and calc.js and gets the calc.*
   texts at run time; {{CALC_HOW:<id>}} renders a formula's rule, sources and "checked on" date from src/formulas.json,
-  {{CALC_CARDS}} the hub's card per calculator page;
+  {{CALC_CARDS}} the hub's card per calculator page; a page with "form": "custom" has its own page script instead of calc.js's
+  form[data-calc] (calc-loot: src/js/loot.js, loaded after calc.js, which stays inert there without a form);
 * registry.json "menu" is the header menu (desktop panels, {{NAV}}), the phone drawer ({{MENU_NAV}}) and the footer's link
   columns ({{FOOTER_MENU}}, {{FOOTER_MENU_LINKS}}); --strict fails on an unknown page or data route in it;
 * --checksums also reads the archives' sizes when the files sit next to the checksum file, and the release date is the
@@ -967,6 +968,7 @@ def render(layout, templates, code, page, tr, translators, img, ver, assets, dli
     # (server-save expiry of the creature list).
     scripts = (["site.js", "nav.js", "formulas.js", "tibiadata.js", "search.js"]
                + (["sanitize.js", "data-app.js"] if page["id"] in ("home", "tibia") else []) + (["calc.js"] if calc_page else [])
+               + (["loot.js"] if page["id"] == "calc-loot" else [])   # the loot split page's parser and page code, after calc.js
                + (["today.js"] if today_page else []))
     files, checksums_url, release_page, all_releases, released = dlinfo
 

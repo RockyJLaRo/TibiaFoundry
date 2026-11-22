@@ -1046,66 +1046,70 @@ def calculators(c, browser, base):
         for p in calc_pages:
             where = f"{code}/{p['id']}"
             page.goto(url_of(base, lang, p["id"]))
-            page.wait_for_function(CALC_READY, timeout=10000)
-            defaults, calls = page.evaluate(CALC_DEFAULTS), page.evaluate(CALC_CALLS)
-            for fid in p["calc"]:
-                f = FORMULA_REGISTRY.get(fid)
-                mine = [x for x in calls if x["id"] == fid]
-                if not c.ok(f and mine, f"{where}: formula {fid} missing in formulas.json or not used by the page (data-formula)"):
-                    continue
-                independent = 0
-                for ti, test in enumerate(f["tests"]):
-                    seen = None
-                    for call in mine:
-                        args = calc_args(call["args"])
-                        if not c.ok({k for k, _ in args} == set(test["in"]), f"{where}: data-args '{call['args']}' do not cover the inputs of {fid}"):
-                            continue
-                        if not all(name in defaults for _, name in args):
-                            continue
-                        values = dict(defaults)
-                        values.update({name: test["in"][k] for k, name in args})
-                        st = calc_fill(page, values)
-                        if any(st["errors"].values()):
-                            # The page refuses this combination: no number may be shown, and only a rule between two fields
-                            # (data-gt-field, e.g. target level not above the current level) may refuse a formulas.json value -
-                            # a refused value of its own (format, range) would be a calculator that cannot show its tested value.
-                            c.ok(all(not o["value"] and not o["text"] for o in st["outs"].values()), f"{where}: results shown while an input is refused {st['errors']}")
-                            if c.ok(set(st["kinds"].values()) == {"gt-field"}, f"{where}: page refuses the test value {fid}{test['in']} (mapping {call['args']}): {st['errors']} {st['kinds']}"):
-                                seen = seen or "refused"
-                            continue
-                        c.ok(not st["calcError"], f"{where}: {fid}{test['in']} shows the result error {st['calcError']!r}")
-                        before = len(c.failures)
-                        for k, v in test["out"].items():
-                            name = (call["prefix"] + "." if call["prefix"] else "") + k
-                            o = st["outs"].get(name)
-                            if c.ok(o is not None, f"{where}: no output data-out={name}"):
-                                c.ok(o["value"] == str(v), f"{where}: {fid}{test['in']} {name} = {o['value']!r}, expected {v}")
-                                if o["format"] == "number":
-                                    c.ok(o["text"] == shown_number(code, v), f"{where}: {name} shown as {o['text']!r}, expected {shown_number(code, v)!r}")
-                        c.ok(st["overflow"] <= 0, f"{where}: horizontal overflow {st['overflow']}px")
-                        if len(c.failures) == before:
-                            seen = "verified"
-                    if seen == "verified":
-                        verified += 1
-                        independent += test.get("from") != "computed"
-                    elif seen == "refused":
-                        refused.append(f"{fid} {test['in']}")
-                    else:
-                        c.ok(False, f"{where}: {fid} test {ti} cannot be entered on the page")
-                c.ok(independent >= 1, f"{where}: no independent (non-computed) test value of {fid} is shown by the page")
-            # every result sits in one polite live region, read row by row (label + value, aria-atomic); no <output> (itself a
-            # status live region, which would announce twice); rows that depend on the clock stay outside the live region
-            live = page.evaluate("""() => { const f = document.querySelector('form[data-calc]'); const r = [...f.querySelectorAll('[aria-live]')];
-              const inLive = (e) => !!e.closest('[aria-live]');
-              return {n: r.length, polite: r.every(e => e.getAttribute('aria-live') === 'polite'), all: [...f.querySelectorAll('[data-out]')].every(o => r[0] && r[0].contains(o)),
-                      outputs: f.querySelectorAll('output, [role=status]').length,
-                      atomic: [...f.querySelectorAll('[data-row]')].filter(inLive).every(e => e.getAttribute('aria-atomic') === 'true'),
-                      clockInLive: [...f.querySelectorAll('[data-finish], [data-finish-at]')].filter(inLive).length}; }""")
-            c.ok(live["n"] == 1 and live["polite"] and live["all"], f"{where}: results must be in exactly one aria-live=polite region ({live})")
-            c.ok(live["outputs"] == 0 and live["atomic"] and live["clockInLive"] == 0, f"{where}: no <output>/role=status, atomic rows, clock rows outside the live region ({live})")
-            # Copy text for game chat: hyphens and normal spaces only.
-            st = calc_fill(page, dict(defaults))
-            c.ok(st["copy"] and not re.search("[–—    ]", st["copy"]), f"{where}: copy text must use '-' and normal spaces: {st['copy']!r}")
+            # Ruling 1: a page with "form": "custom" (the loot splitter) has its own page script instead of calc.js's form[data-calc];
+            # its formulas.json tests, live region and copy text are checked by its own check (loot-splitter). Its hub card (above)
+            # and its "How this is calculated" block (below) are checked here like every calculator's.
+            if p.get("form") != "custom":
+                page.wait_for_function(CALC_READY, timeout=10000)
+                defaults, calls = page.evaluate(CALC_DEFAULTS), page.evaluate(CALC_CALLS)
+                for fid in p["calc"]:
+                    f = FORMULA_REGISTRY.get(fid)
+                    mine = [x for x in calls if x["id"] == fid]
+                    if not c.ok(f and mine, f"{where}: formula {fid} missing in formulas.json or not used by the page (data-formula)"):
+                        continue
+                    independent = 0
+                    for ti, test in enumerate(f["tests"]):
+                        seen = None
+                        for call in mine:
+                            args = calc_args(call["args"])
+                            if not c.ok({k for k, _ in args} == set(test["in"]), f"{where}: data-args '{call['args']}' do not cover the inputs of {fid}"):
+                                continue
+                            if not all(name in defaults for _, name in args):
+                                continue
+                            values = dict(defaults)
+                            values.update({name: test["in"][k] for k, name in args})
+                            st = calc_fill(page, values)
+                            if any(st["errors"].values()):
+                                # The page refuses this combination: no number may be shown, and only a rule between two fields
+                                # (data-gt-field, e.g. target level not above the current level) may refuse a formulas.json value -
+                                # a refused value of its own (format, range) would be a calculator that cannot show its tested value.
+                                c.ok(all(not o["value"] and not o["text"] for o in st["outs"].values()), f"{where}: results shown while an input is refused {st['errors']}")
+                                if c.ok(set(st["kinds"].values()) == {"gt-field"}, f"{where}: page refuses the test value {fid}{test['in']} (mapping {call['args']}): {st['errors']} {st['kinds']}"):
+                                    seen = seen or "refused"
+                                continue
+                            c.ok(not st["calcError"], f"{where}: {fid}{test['in']} shows the result error {st['calcError']!r}")
+                            before = len(c.failures)
+                            for k, v in test["out"].items():
+                                name = (call["prefix"] + "." if call["prefix"] else "") + k
+                                o = st["outs"].get(name)
+                                if c.ok(o is not None, f"{where}: no output data-out={name}"):
+                                    c.ok(o["value"] == str(v), f"{where}: {fid}{test['in']} {name} = {o['value']!r}, expected {v}")
+                                    if o["format"] == "number":
+                                        c.ok(o["text"] == shown_number(code, v), f"{where}: {name} shown as {o['text']!r}, expected {shown_number(code, v)!r}")
+                            c.ok(st["overflow"] <= 0, f"{where}: horizontal overflow {st['overflow']}px")
+                            if len(c.failures) == before:
+                                seen = "verified"
+                        if seen == "verified":
+                            verified += 1
+                            independent += test.get("from") != "computed"
+                        elif seen == "refused":
+                            refused.append(f"{fid} {test['in']}")
+                        else:
+                            c.ok(False, f"{where}: {fid} test {ti} cannot be entered on the page")
+                    c.ok(independent >= 1, f"{where}: no independent (non-computed) test value of {fid} is shown by the page")
+                # every result sits in one polite live region, read row by row (label + value, aria-atomic); no <output> (itself a
+                # status live region, which would announce twice); rows that depend on the clock stay outside the live region
+                live = page.evaluate("""() => { const f = document.querySelector('form[data-calc]'); const r = [...f.querySelectorAll('[aria-live]')];
+                  const inLive = (e) => !!e.closest('[aria-live]');
+                  return {n: r.length, polite: r.every(e => e.getAttribute('aria-live') === 'polite'), all: [...f.querySelectorAll('[data-out]')].every(o => r[0] && r[0].contains(o)),
+                          outputs: f.querySelectorAll('output, [role=status]').length,
+                          atomic: [...f.querySelectorAll('[data-row]')].filter(inLive).every(e => e.getAttribute('aria-atomic') === 'true'),
+                          clockInLive: [...f.querySelectorAll('[data-finish], [data-finish-at]')].filter(inLive).length}; }""")
+                c.ok(live["n"] == 1 and live["polite"] and live["all"], f"{where}: results must be in exactly one aria-live=polite region ({live})")
+                c.ok(live["outputs"] == 0 and live["atomic"] and live["clockInLive"] == 0, f"{where}: no <output>/role=status, atomic rows, clock rows outside the live region ({live})")
+                # Copy text for game chat: hyphens and normal spaces only.
+                st = calc_fill(page, dict(defaults))
+                c.ok(st["copy"] and not re.search("[–—    ]", st["copy"]), f"{where}: copy text must use '-' and normal spaces: {st['copy']!r}")
             # Source links are touch targets on phones: at least 44 px tall (spec), and therefore >= 24 px apart.
             page.evaluate("document.querySelectorAll('details.how').forEach(d => d.open = true)")
             heights = page.evaluate("() => [...document.querySelectorAll('details.how .how-sources a')].map(a => Math.round(a.getBoundingClientRect().height))")
@@ -1335,6 +1339,283 @@ def calculators(c, browser, base):
         c.ok(page.evaluate("window.__liveMut") == 0, f"experience: minute ticks changed the live region {page.evaluate('window.__liveMut')} times")
         ctx.close()
     c.note(f"{verified} test values shown correctly across {len(kit.LANGUAGES)} languages; refused by the page's validation: {sorted(set(refused))}")
+
+
+# ---------------------------------------------------------------------------------------------------- loot splitter
+LOOT_FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "loot")
+LOOT_NAMES = ["Aldo Brisk", "Bera Cole", "Cato Dunn", "Dara Elm", "Edda Frost", "Finn Gale", "Gwen Holt", "Hugo Ives", "Ilsa Jory", "Joss Kerr",
+              "Kira Lund", "Lars Mott", "Mira Nash", "Nils Orme", "Odda Pike", "Pia Quist", "Rolf Ash", "Sven Toll", "Tove Ulm", "Ulla Vik",
+              "Vera Wynn", "Wim Yates", "Xena Zorn"]
+# The Hunting Session Analyser (solo) text: no party members.
+LOOT_SOLO = "\n".join(["Session data: From 2020-08-06, 16:38:14 to 2020-08-06, 17:29:11", "Session: 00:50h", "XP Gain: 1,234,567",
+                       "Raw XP Gain: 987,654", "Loot: 114,307", "Supplies: 78,302", "Balance: 36,005", "Damage: 1,000", "Healing: 2,000",
+                       "Killed Monsters:", "  12x dragon", "  3x dragon lord", "Looted Items:", "  40x gold coin", "  2x small ruby"])
+# What the loot page shows (the contract of src/templates/calc-loot.html and the page code in src/js/loot.js).
+LOOT_STATE = """() => { const r = document.querySelector('[data-loot]'); const q = (s) => r.querySelector(s);
+  const vis = (e) => !!e && !e.hidden && e.offsetParent !== null;
+  const out = (k) => { const e = q('[data-loot-out="' + k + '"]'); return e && vis(e) ? {value: e.getAttribute('data-value') || '', text: e.textContent.trim()} : null; };
+  return {
+    error: vis(q('[data-loot-error]')) ? q('[data-loot-error]').textContent.replace(/\\s+/g, ' ').trim() : '',
+    notes: [...r.querySelectorAll('[data-loot-note]')].filter(vis).map(e => e.getAttribute('data-loot-note')),
+    noteText: Object.fromEntries([...r.querySelectorAll('[data-loot-note]')].filter(vis).map(e => [e.getAttribute('data-loot-note'), e.textContent.trim()])),
+    results: vis(q('[data-loot-results]')),
+    calcError: vis(q('[data-loot-calc-error]')) ? q('[data-loot-calc-error]').textContent.trim() : '',
+    total: out('total'), share: out('share'), leftover: out('leftover'),
+    check: vis(q('[data-loot-check]')) ? q('[data-loot-check]').textContent.replace(/\\s+/g, ' ').trim() : '',
+    players: [...r.querySelectorAll('[data-player]')].map(e => e.getAttribute('data-player')),
+    finals: [...r.querySelectorAll('[data-result]')].filter(vis).map(e => [e.getAttribute('data-result'), e.querySelector('[data-final]') ? e.querySelector('[data-final]').getAttribute('data-value') : null]),
+    transfers: [...r.querySelectorAll('[data-transfer]')].filter(vis).map(e => [e.getAttribute('data-from'), e.querySelector('[data-transfer-line]').textContent,
+      e.querySelector('[data-copy]') ? e.querySelector('[data-copy]').getAttribute('data-copy') : null]),
+    copyAll: vis(q('[data-copy-all]')) ? q('[data-copy-all]').getAttribute('data-copy') : null,
+    live: [...r.querySelectorAll('[aria-live]')].map(e => [e.getAttribute('aria-live'), !!e.querySelector('[data-loot-out="share"]')]),
+    search: location.search,
+  }; }"""
+
+
+def loot_text(names, balances, totals=True, leader=0):
+    """A Party Hunt Analyser text for these balances (Loot = balance when >= 0, else Supplies = -balance), tab-indented."""
+    loot = [max(b, 0) for b in balances]
+    sup = [max(-b, 0) for b in balances]
+    lines = ["Session data: From 2026-11-21, 10:00:00 to 2026-11-21, 11:00:00", "Session: 01:00h", "Loot Type: Market"]
+    if totals:
+        lines += [f"Loot: {sum(loot):,}", f"Supplies: {sum(sup):,}", f"Balance: {sum(balances):,}"]
+    for i, (n, l, s, b) in enumerate(zip(names, loot, sup, balances)):
+        lines += [n + (" (Leader)" if i == leader else ""), f"\tLoot: {l:,}", f"\tSupplies: {s:,}", f"\tBalance: {b:,}"]
+    return "\n".join(lines)
+
+
+def loot_fixture(name):
+    """A fixture's analyser text without its first line (the # source comment, which is not part of the pasted text)."""
+    text = open(os.path.join(LOOT_FIXTURES, name), encoding="utf-8").read()
+    return text.split("\n", 1)[1]
+
+
+def loot_split(page, text):
+    page.fill("[data-loot] [data-loot-text]", text)
+    page.locator("[data-loot] [data-loot-split]").click()
+    return page.evaluate(LOOT_STATE)
+
+
+LOOT_ENV = """() => ({local: JSON.stringify(Object.entries(localStorage).sort()), session: JSON.stringify(Object.entries(sessionStorage).sort()),
+  dl: (window.dataLayer || []).length, url: location.href, history: history.length})"""
+
+
+def loot_splitter(c, browser, base):
+    """The loot split page (calculators/loot-split/): every lootSplit test of formulas.json pasted as an analyser text shows
+    the expected final amount per player and exactly the transfer lines; the published fixtures; names verbatim; extra
+    costs, Remove and Add Player recompute; parse errors, warnings and too-large balances give translated messages and no
+    results; nothing leaves the page (no query string, no storage, no request off the origin, no analytics event);
+    all 5 languages; 320 px without overflow and 44 px targets."""
+    page_def = next((p for p in kit.PAGES if p["id"] == "calc-loot"), None)
+    if not c.ok(page_def and page_def.get("calc") == ["lootSplit"] and page_def.get("form") == "custom",
+                f"registry needs page calc-loot with calc [lootSplit] and form custom: {page_def}"):
+        return
+    f = FORMULA_REGISTRY.get("lootSplit")
+    if not c.ok(f and f["tests"], "formulas.json has no lootSplit tests"):
+        return
+    locales = {l["code"]: json.load(open(os.path.join(kit.WEBSITE, "src", "locales", l["code"] + ".json"), encoding="utf-8")) for l in kit.LANGUAGES}
+
+    def text(code, key):
+        node = locales[code]
+        for part in key.split("."):
+            node = node.get(part) if isinstance(node, dict) else None
+        return node
+
+    # Text presence in every language; the README fixture splits the same way, numbers in the page language.
+    readme = loot_fixture("party-session-readme.txt")
+    for lang in kit.LANGUAGES:
+        code = lang["code"]
+        ctx, page = new_page(browser, base, 1440, 1000)
+        page.goto(url_of(base, lang, "calc-loot"))
+        where = f"{code}/calc-loot"
+        c.ok(page.locator("h1").inner_text().strip() == text(code, "calc.loot.title"), f"{where}: h1 {page.locator('h1').inner_text()!r}")
+        for key, sel in (("calc.loot.split", "[data-loot-split]"), ("calc.loot.clear", "[data-loot-clear]"), ("calc.loot.addPlayer", "[data-add]")):
+            el = page.locator("[data-loot] " + sel)
+            c.ok(el.count() == 1 and text(code, key) and el.inner_text().strip() == text(code, key), f"{where}: {sel} label {el.inner_text() if el.count() else None!r} != {text(code, key)!r}")
+        label = page.evaluate("() => { const t = document.querySelector('[data-loot] [data-loot-text]'); const l = t && document.querySelector('label[for=\"' + t.id + '\"]'); return l ? l.textContent.trim() : ''; }")
+        c.ok(label and label == text(code, "calc.loot.paste"), f"{where}: textarea label {label!r}")
+        c.ok(text(code, "calc.loot.typeNote") and text(code, "calc.loot.typeNote") in page.locator("[data-loot]").inner_text(), f"{where}: Loot Type note missing")
+        st = page.evaluate(LOOT_STATE)
+        c.ok(not st["results"] and not st["error"], f"{where}: results or an error before anything was pasted: {st}")
+        st = loot_split(page, readme)
+        c.ok(st["results"] and not st["error"], f"{where}: README text gives no results: {st['error']!r}")
+        c.ok([t[1] for t in st["transfers"]] == ["transfer 59064 to Eternal Oblivion"], f"{where}: README transfers {st['transfers']}")
+        c.ok(st["share"] and st["share"]["value"] == "18002" and st["share"]["text"] == shown_number(code, 18002), f"{where}: share {st['share']}")
+        c.ok(st["total"] and st["total"]["text"] == shown_number(code, 36005), f"{where}: total {st['total']}")
+        c.ok(shown_number(code, 18002).replace(" ", " ") in st["check"], f"{where}: check line {st['check']!r}")
+        c.ok(st["leftover"] and st["leftover"]["value"] == "1", f"{where}: leftover note {st['leftover']}")
+        st = loot_split(page, LOOT_SOLO)
+        c.ok(st["error"] == text(code, "calc.loot.error.noMembers") and not st["results"], f"{where}: Hunting Session text: {st['error']!r}")
+        c.ok(page.locator("details.how [data-how='lootSplit'] a[href^='https://']").count() == len(f["sources"]), f"{where}: How block sources")
+        c.ok(not page.console_errors, f"{where}: console errors {page.console_errors[:3]}")
+        ctx.close()
+
+    en = kit.LANGUAGES[0]
+    ctx, page = new_page(browser, base, 1440, 1000, permissions=["clipboard-read", "clipboard-write"])
+    external = {"phase": "load", "load": [], "use": []}
+
+    def guard(route):
+        url = route.request.url
+        if url.startswith(base):
+            return route.fallback()
+        external[external["phase"]].append(url)
+        if url.startswith("https://api.tibiadata.com/"):
+            return route.fallback()
+        return route.abort()
+    ctx.route("**/*", guard)
+    page.goto(url_of(base, en, "calc-loot"))
+    page.wait_for_load_state("networkidle")
+    page.console_errors.clear()   # the Google tag loader aborted above ("Failed to load resource")
+    before = page.evaluate(LOOT_ENV)
+    external["phase"] = "use"
+
+    # Every lootSplit test of formulas.json, pasted as an analyser text built from its balances.
+    for ti, test in enumerate(f["tests"]):
+        bal, want = test["in"]["balances"], test["out"]
+        names = LOOT_NAMES[:len(bal)]
+        st = loot_split(page, loot_text(names, bal))
+        where = f"lootSplit test {ti} {bal}"
+        if not c.ok(st["results"] and not st["error"] and not st["calcError"], f"{where}: no results ({st['error']!r} {st['calcError']!r})"):
+            continue
+        c.ok(st["finals"] == [[n, str(v)] for n, v in zip(names, want["final"])], f"{where}: final amounts {st['finals']}, expected {want['final']}")
+        c.ok(st["share"]["value"] == str(want["share"]) and st["total"]["value"] == str(want["total"]), f"{where}: total/share {st['total']} {st['share']}")
+        exp = [[names[a], f"transfer {amt} to {names[b]}", f"transfer {amt} to {names[b]}"] for a, b, amt in want["transfers"]]
+        c.ok(st["transfers"] == exp, f"{where}: transfers {st['transfers']}, expected {exp}")
+        c.ok(st["copyAll"] == "\n".join(f"{x[0]}: {x[1]}" for x in exp), f"{where}: Copy All text {st['copyAll']!r}")
+        c.ok((st["leftover"] is not None) == (want["leftover"] > 0) and (not st["leftover"] or st["leftover"]["value"] == str(want["leftover"])), f"{where}: leftover {st['leftover']}")
+        c.ok(("minimal" in st["notes"]) == (not want["minimal"]), f"{where}: minimal note {st['notes']}")
+    c.note(f"{len(f['tests'])} lootSplit tests shown through the page")
+
+    # Every fixture splits (the page reads the text it was given) into well-formed transfer lines.
+    for name in sorted(os.listdir(LOOT_FIXTURES)):
+        st = loot_split(page, loot_fixture(name))
+        c.ok(st["results"] and not st["error"] and st["transfers"], f"fixture {name}: {st['error']!r} {st['transfers']}")
+        c.ok(all(re.fullmatch(r"transfer [1-9]\d* to \S.*", t[1]) for t in st["transfers"]), f"fixture {name}: transfer line format {st['transfers'][:2]}")
+
+    # The README text: one transfer; Copy All and the line's own Copy put exactly the commands on the clipboard (plain ASCII).
+    st = loot_split(page, readme)
+    c.ok([t[1] for t in st["transfers"]] == ["transfer 59064 to Eternal Oblivion"] and st["transfers"][0][0] == "Bubble", f"README: {st['transfers']}")
+    c.ok(st["check"].startswith("Settled") and "18,002" in st["check"], f"README check line {st['check']!r}")
+    c.ok(len(st["live"]) == 1 and st["live"][0] == ["polite", True], f"results need exactly one polite live region holding them: {st['live']}")
+    page.locator("[data-loot] [data-copy-all]").click()
+    clip = page.evaluate("navigator.clipboard.readText()")
+    c.ok(clip == "Bubble: transfer 59064 to Eternal Oblivion", f"Copy All clipboard {clip!r}")
+    page.locator("[data-loot] [data-transfer] [data-copy]").first.click()
+    clip = page.evaluate("navigator.clipboard.readText()")
+    c.ok(clip == "transfer 59064 to Eternal Oblivion", f"line Copy clipboard {clip!r}")
+    c.ok(st["copyAll"] and not re.search("[^\\x20-\\x7e\\n]", st["copyAll"]), f"Copy All text must be plain ASCII here: {st['copyAll']!r}")
+
+    # Names verbatim: an apostrophe and an accented letter.
+    st = loot_split(page, loot_text(["Mc'Lovin", "Zé Ninja", "Old Grumpy", "Rich Uncle"], [-1000, -1000, 5000, 5000], leader=2))
+    lines = [t[1] for t in st["transfers"]]
+    c.ok("transfer 3000 to Mc'Lovin" in lines and "transfer 3000 to Zé Ninja" in lines, f"names: {lines}")
+    c.ok(st["copyAll"] and "Mc'Lovin" in st["copyAll"] and "Zé Ninja" in st["copyAll"], f"names: Copy All {st['copyAll']!r}")
+    c.ok(not re.search("[–—   ]", st["copyAll"] or ""), f"Copy All: hyphens and normal spaces only {st['copyAll']!r}")
+
+    # Extra costs: 20k on Eternal Oblivion lowers the total by 20,000 (share 8,002, Bubble pays 69,064).
+    loot_split(page, readme)
+    extra = page.locator("[data-loot] [data-player='Eternal Oblivion'] [data-extra]")
+    extra.fill("20k")
+    extra.dispatch_event("change")
+    st = page.evaluate(LOOT_STATE)
+    c.ok(st["share"] and st["share"]["value"] == "8002" and st["total"]["value"] == "16005", f"extra 20k: total/share {st['total']} {st['share']}")
+    c.ok([t[1] for t in st["transfers"]] == ["transfer 69064 to Eternal Oblivion"], f"extra 20k: transfers {st['transfers']}")
+    for bad in ("abc", "1.5", "-5"):
+        extra.fill(bad)
+        extra.dispatch_event("change")
+        st = page.evaluate(LOOT_STATE)
+        err = page.locator("[data-loot] [data-player='Eternal Oblivion'] [data-extra-error]").inner_text().strip()
+        c.ok(err and extra.get_attribute("aria-invalid") == "true" and not st["results"], f"extra {bad!r}: inline error {err!r}, results {st['results']}")
+    extra.fill("")
+    extra.dispatch_event("change")
+    st = page.evaluate(LOOT_STATE)
+    c.ok(st["results"] and st["share"] and st["share"]["value"] == "18002" and extra.get_attribute("aria-invalid") is None, f"extra emptied: back to 18,002 {st['share']}")
+
+    # Remove and Add Player recompute (3-player text: remove Corvin Ashglade, add Hans Wurst with -50k).
+    loot_split(page, loot_fixture("constructed-3-players-remainder.txt"))
+    page.locator("[data-loot] [data-player='Corvin Ashglade'] [data-remove]").click()
+    st = page.evaluate(LOOT_STATE)
+    c.ok(st["players"] == ["Aldric Thornvale", "Mirela Duskfen"] and [t[1] for t in st["transfers"]] == ["transfer 169558 to Mirela Duskfen"],
+         f"after Remove: {st['players']} {st['transfers']}")
+    c.ok(st["share"] and st["share"]["value"] == "122376", f"after Remove: share {st['share']}")
+    add_name, add_bal = page.locator("[data-loot] [data-add-name]"), page.locator("[data-loot] [data-add-balance]")
+    for name, bal in (("", "1000"), ("aldric thornvale", "1000"), ("Hans Wurst", "abc"), ("Hans Wurst", "")):
+        add_name.fill(name)
+        add_bal.fill(bal)
+        page.locator("[data-loot] [data-add]").click()
+        st2 = page.evaluate(LOOT_STATE)
+        c.ok(page.locator("[data-loot] [data-add-error]").inner_text().strip() and st2["players"] == st["players"], f"Add Player {name!r}/{bal!r} must be refused: {st2['players']}")
+    add_name.fill("Hans Wurst")
+    add_bal.fill("-50k")
+    page.locator("[data-loot] [data-add]").click()
+    st = page.evaluate(LOOT_STATE)
+    c.ok(st["players"] == ["Aldric Thornvale", "Mirela Duskfen", "Hans Wurst"], f"after Add Player: {st['players']}")
+    c.ok(st["finals"] == [["Aldric Thornvale", "64918"], ["Mirela Duskfen", "64918"], ["Hans Wurst", "64917"]], f"after Add Player: finals {st['finals']}")
+    c.ok([t[1] for t in st["transfers"]] == ["transfer 112100 to Mirela Duskfen", "transfer 114917 to Hans Wurst"], f"after Add Player: {st['transfers']}")
+    page.locator("[data-loot] [data-player='Mirela Duskfen'] [data-remove]").click()
+    page.locator("[data-loot] [data-player='Hans Wurst'] [data-remove]").click()
+    st = page.evaluate(LOOT_STATE)
+    c.ok(not st["results"] and st["calcError"] == text("en", "calc.loot.error.fewPlayers"), f"one player left: no split {st['calcError']!r}")
+
+    # Errors and warnings (translated texts from en.json).
+    st = loot_split(page, "")
+    c.ok(st["error"] == text("en", "calc.loot.error.empty") and not st["results"], f"empty: {st['error']!r}")
+    st = loot_split(page, LOOT_SOLO)
+    c.ok(st["error"] == text("en", "calc.loot.error.noMembers") and not st["results"] and not st["players"], f"Hunting Session text: {st['error']!r} {st['players']}")
+    bad = readme.replace("    Balance: 77,067", "    Balance: 77.067")
+    st = loot_split(page, bad)
+    line_no = bad.split("\n").index("    Balance: 77.067") + 1
+    want = text("en", "calc.loot.error.lineAt").replace("{line}", str(line_no)).replace("{text}", "Balance: 77.067")
+    c.ok(st["error"].startswith(text("en", "calc.loot.error.line")) and want in st["error"] and not st["results"], f"bad number: {st['error']!r} (want {want!r})")
+    st = loot_split(page, readme + "\n" + readme)
+    c.ok(text("en", "calc.loot.error.oneSession") in st["error"] and not st["results"], f"pasted twice: {st['error']!r}")
+    st = loot_split(page, readme.replace("Balance: 36,005", "Balance: 36,006"))
+    c.ok(st["error"] == text("en", "calc.loot.error.mismatchTotal") and not st["results"], f"party total mismatch: {st['error']!r}")
+    st = loot_split(page, readme.replace("Balance: 77,067", "Balance: 77,068"))
+    c.ok(st["error"] == text("en", "calc.loot.error.mismatch").replace("{name}", "Bubble") and not st["results"], f"member mismatch: {st['error']!r}")
+    st = loot_split(page, loot_text(LOOT_NAMES[:3], [5000, -1000, 2000], totals=False))
+    c.ok(st["results"] and st["notes"] == ["totals"] and st["noteText"].get("totals") == text("en", "calc.loot.note.noTotals"), f"no party totals: note {st['notes']}")
+    st = loot_split(page, loot_text(LOOT_NAMES[:3], [5000, -1000, 2000]))
+    c.ok(st["results"] and "totals" not in st["notes"], f"with party totals: no note {st['notes']}")
+    big = 999999999999999
+    st = loot_split(page, loot_text(LOOT_NAMES[:10], [big] * 10, totals=False))
+    c.ok(not st["results"] and st["calcError"] == text("en", "calc.loot.error.tooLarge") and not page.console_errors, f"too large: {st['calcError']!r} {page.console_errors[:2]}")
+    # 23 players with balances 1..23: share 12, 22 players need a transfer (more than the exact method takes).
+    st = loot_split(page, loot_text(LOOT_NAMES[:23], list(range(1, 24))))
+    c.ok(st["results"] and "minimal" in st["notes"] and st["noteText"].get("minimal") == text("en", "calc.loot.note.notMinimal"), f"23 players: not-minimal note {st['notes']}")
+    c.ok(len(st["finals"]) == 23 and len(st["transfers"]) >= 1, f"23 players: {len(st['finals'])} results")
+    # Clear empties everything.
+    page.locator("[data-loot] [data-loot-clear]").click()
+    st = page.evaluate(LOOT_STATE)
+    c.ok(not st["results"] and not st["players"] and not st["error"] and page.locator("[data-loot] [data-loot-text]").input_value() == "", f"Clear: {st}")
+
+    # Nothing leaves the page.
+    after = page.evaluate(LOOT_ENV)
+    c.ok(after == before and page.evaluate("location.search") == "", f"storage, analytics events or address changed while using the page: {before} -> {after}")
+    c.ok(not external["use"], f"requests left the origin while using the page: {external['use'][:5]}")
+    c.ok(not page.console_errors, f"en: console errors {page.console_errors[:3]}")
+    c.note(f"requests off the origin at page load (aborted in this test): {sorted(set(u.split('?')[0] for u in external['load']))}")
+    ctx.close()
+
+    # 320 px (Polish and English, the 10-player text) and 375 px: no horizontal overflow, every target at least 44 px.
+    pl = next(l for l in kit.LANGUAGES if l["code"] == "pl")
+    for lang, w in ((pl, 320), (en, 320), (pl, 375)):
+        ctx, page = new_page(browser, base, w, 800)
+        page.goto(url_of(base, lang, "calc-loot"))
+        st = loot_split(page, loot_fixture("constructed-10-players.txt"))
+        page.evaluate("document.querySelectorAll('details.how').forEach(d => d.open = true)")
+        m = page.evaluate("""() => { const r = document.querySelector('[data-loot]');
+          const small = [...r.querySelectorAll('button, input, textarea, select, a[href], summary')].filter(e => e.offsetParent !== null)
+            .map(e => [(e.className || e.tagName) + '', e.getBoundingClientRect()])
+            .filter(([n, b]) => b.height < 43.5 || b.width < 43.5).map(([n, b]) => n + ':' + Math.round(b.width) + 'x' + Math.round(b.height));
+          return {over: document.documentElement.scrollWidth - window.innerWidth, small: small.slice(0, 5),
+                  wide: [...r.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 0.5).map(e => e.className || e.tagName).slice(0, 5)}; }""")
+        where = f"{lang['code']}/{w}px"
+        c.ok(st["results"] and len(st["finals"]) == 10, f"{where}: 10-player text not split {st['error']!r}")
+        c.ok(m["over"] <= 0 and not m["wide"], f"{where}: horizontal overflow {m['over']}px {m['wide']}")
+        c.ok(not m["small"], f"{where}: targets under 44 px {m['small']}")
+        c.ok(not page.console_errors, f"{where}: console errors {page.console_errors[:3]}")
+        ctx.close()
 
 
 def today_in_tibia(c, browser, base):
@@ -1765,7 +2046,7 @@ CHECKS = [("pages-and-attribution", pages_and_attribution), ("creator-links", cr
           ("language-and-theme", language_and_theme), ("tibia-data", tibia_data), ("news-and-api-failures", news),
           ("contact-and-downloads", contact_and_downloads), ("deep-links-and-routing", deep_links), ("sanitizer", sanitizer),
           ("accessibility", accessibility), ("no-fixture-leak", no_fixture_leak), ("responsive", responsive),
-          ("calculators", calculators), ("today-in-tibia", today_in_tibia), ("global-search", global_search),
+          ("calculators", calculators), ("loot-splitter", loot_splitter), ("today-in-tibia", today_in_tibia), ("global-search", global_search),
           ("homepage", homepage)]
 
 

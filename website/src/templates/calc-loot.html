@@ -1,0 +1,103 @@
+<div class="wrap page-head">
+  <nav class="crumbs" aria-label="{{a:nav.breadcrumb}}"><ol><li><a href="{{LINK:home}}">{{t:nav.home}}</a></li><li><a href="{{LINK:calculators}}">{{t:nav.calculators}}</a></li><li aria-current="page">{{t:calc.loot.title}}</li></ol></nav>
+  <div class="calc-head"><span class="icon-tile" aria-hidden="true"><svg class="ic"><use href="#i-coins"/></svg></span><h1>{{t:calc.loot.title}}</h1></div>
+  <p class="lead">{{t:calc.loot.lead}}</p>
+</div>
+<div class="wrap calc-page loot" data-loot>
+  <!-- Loot split page ("form": "custom" in registry.json; page code in src/js/loot.js, not calc.js's form[data-calc]).
+       Split reads the text with TFLoot.parseAnalyser and fills the player table; Extra Costs, Remove and Add Player
+       recompute at once. The results sit in one aria-live="polite" region ([data-loot-live]: the totals, the leftover
+       note and the check line); the per-player table and the transfer lines follow it. Nothing is written to the
+       address, to storage or to analytics. -->
+  <section class="calc-inputs loot-paste" aria-labelledby="loot-paste-title">
+    <h2 class="calc-panel-title" id="loot-paste-title">{{t:calc.loot.pasteTitle}}</h2>
+    <div class="field">
+      <label class="field-label" for="loot-text">{{t:calc.loot.paste}}</label>
+      <textarea class="input loot-text" id="loot-text" data-loot-text rows="8" spellcheck="false" autocomplete="off" autocapitalize="off"
+                aria-describedby="loot-text-hint loot-type-note loot-error"></textarea>
+      <p class="field-hint" id="loot-text-hint">{{t:calc.loot.pasteHint}}</p>
+      <p class="field-hint" id="loot-type-note">{{t:calc.loot.typeNote}}</p>
+      <div class="field-error loot-error" id="loot-error" data-loot-error hidden></div>
+    </div>
+    <div class="calc-actions">
+      <button type="button" class="btn btn-primary" data-loot-split>{{t:calc.loot.split}}</button>
+      <button type="button" class="btn btn-quiet" data-loot-clear>{{t:calc.loot.clear}}</button>
+    </div>
+  </section>
+
+  <section class="loot-players" aria-labelledby="loot-players-title">
+    <h2 class="calc-panel-title" id="loot-players-title">{{t:calc.loot.players.title}}</h2>
+    <p class="field-hint loot-empty" data-loot-empty>{{t:calc.loot.players.empty}}</p>
+    <div class="table-scroll loot-table-wrap" data-loot-table hidden>
+      <table class="data-table loot-table">
+        <thead><tr>
+          <th scope="col">{{t:calc.loot.col.player}}</th><th scope="col" class="num">{{t:calc.loot.col.loot}}</th>
+          <th scope="col" class="num">{{t:calc.loot.col.supplies}}</th><th scope="col" class="num">{{t:calc.loot.col.balance}}</th>
+          <th scope="col">{{t:calc.loot.col.extra}}</th><th scope="col"><span class="sr-only">{{t:calc.loot.remove}}</span></th>
+        </tr></thead>
+        <tbody data-loot-rows></tbody>
+      </table>
+    </div>
+    <p class="field-hint" data-loot-extra-hint hidden>{{t:calc.loot.extraHint}}</p>
+    <div class="loot-add" role="group" aria-labelledby="loot-add-title">
+      <h3 class="loot-add-title" id="loot-add-title">{{t:calc.loot.add.title}}</h3>
+      <div class="loot-add-fields">
+        <div class="field">
+          <label class="field-label" for="loot-add-name">{{t:calc.loot.add.name}}</label>
+          <input class="input" id="loot-add-name" data-add-name maxlength="40" spellcheck="false" autocomplete="off" autocapitalize="words" enterkeyhint="next"
+                 aria-describedby="loot-add-error">
+        </div>
+        <div class="field">
+          <label class="field-label" for="loot-add-balance">{{t:calc.loot.add.balance}}</label>
+          <input class="input" id="loot-add-balance" data-add-balance inputmode="text" spellcheck="false" autocomplete="off" enterkeyhint="done"
+                 aria-describedby="loot-add-hint loot-add-error">
+        </div>
+        <button type="button" class="btn" data-add>{{t:calc.loot.addPlayer}}</button>
+      </div>
+      <p class="field-hint" id="loot-add-hint">{{t:calc.loot.add.hint}}</p>
+      <p class="field-error" id="loot-add-error" data-add-error></p>
+    </div>
+  </section>
+
+  <section class="calc-results framed loot-results" aria-labelledby="loot-results-title">
+    <h2 class="calc-panel-title" id="loot-results-title">{{t:calc.results}}</h2>
+    <p class="loot-note" data-loot-note="totals" hidden><svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg><span>{{t:calc.loot.note.noTotals}}</span></p>
+    <div class="calc-live" aria-live="polite" data-loot-live>
+      <p class="field-error calc-error" data-loot-calc-error hidden></p>
+      <p class="field-hint loot-waiting" data-loot-waiting>{{t:calc.loot.waiting}}</p>
+      <div data-loot-results hidden>
+        <div class="calc-main" aria-atomic="true"><span class="calc-label">{{t:calc.loot.total}}</span><span class="calc-value" data-loot-out="total"></span></div>
+        <div class="calc-row" aria-atomic="true"><span class="calc-label">{{t:calc.loot.share}}</span><span class="calc-value" data-loot-out="share"></span></div>
+        <p class="field-hint loot-leftover" data-loot-out="leftover" hidden></p>
+        <p class="loot-check" data-loot-check><svg class="ic" aria-hidden="true"><use href="#i-circle-check"/></svg><span data-loot-check-text></span></p>
+      </div>
+    </div>
+    <div class="loot-detail" data-loot-detail hidden>
+      <h3 class="loot-sub">{{t:calc.loot.perPlayer}}</h3>
+      <div class="table-scroll">
+        <table class="data-table loot-result-table">
+          <thead><tr>
+            <th scope="col">{{t:calc.loot.col.player}}</th><th scope="col" class="num">{{t:calc.loot.col.adjusted}}</th>
+            <th scope="col" class="num">{{t:calc.loot.col.change}}</th><th scope="col" class="num">{{t:calc.loot.col.final}}</th>
+          </tr></thead>
+          <tbody data-loot-result-rows></tbody>
+        </table>
+      </div>
+      <h3 class="loot-sub">{{t:calc.loot.transfers.title}}</h3>
+      <p class="field-hint" data-loot-transfers-hint>{{t:calc.loot.transfers.hint}}</p>
+      <p class="loot-none" data-loot-none hidden>{{t:calc.loot.transfers.none}}</p>
+      <ol class="loot-transfers" data-loot-transfers></ol>
+      <p class="loot-note" data-loot-note="minimal" hidden><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span>{{t:calc.loot.note.notMinimal}}</span></p>
+      <div class="calc-actions">
+        <button type="button" class="btn btn-primary" data-copy-all data-copy=""><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="copy-label">{{t:calc.loot.copyAll}}</span></button>
+      </div>
+    </div>
+  </section>
+
+  <details class="how" data-how-block>
+    <summary><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>{{t:calc.how.title}}</summary>
+    <div class="how-body">
+    {{CALC_HOW:lootSplit}}
+    </div>
+  </details>
+</div>

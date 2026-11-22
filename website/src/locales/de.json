@@ -68,7 +68,13 @@
       "calc.stats.mana",
       "calc.vocation.paladin",
       "js.promoted",
-      "js.supported"
+      "js.supported",
+      "calc.loot.col.loot",
+      "calc.loot.col.supplies",
+      "calc.loot.col.balance",
+      "calc.loot.leader",
+      "calc.loot.add.name",
+      "calc.loot.add.balance"
     ],
     "programNames": "Names of the program's pages, tabs and tools are written as {app:Key}: the build inserts the program's own translation (src/TibiaFoundry.Core/Localization/Resources/Strings.<code>.xaml), so the site uses the same words as the screenshots. Where grammar needs another form, a translation may write the name itself."
   },
@@ -910,6 +916,10 @@
     "calc-stats": {
       "title": "Tibia-Rechner für Charakterwerte",
       "description": "Trefferpunkte, Mana und Tragkraft eines Tibia-Charakters auf jedem Level und in jeder Berufung, auch für den Mönch – mit Formel und Quellen."
+    },
+    "calc-loot": {
+      "title": "Tibia Loot-Aufteilung",
+      "description": "Den Text von Tibias Party Hunt Analyser einfügen und die wenigsten Banküberweisungen erhalten, mit denen alle Spieler gleich viel Gewinn haben – genau auf die Goldmünze, berechnet in deinem Browser."
     }
   },
   "credits": {
@@ -1374,6 +1384,80 @@
     "loot": {
       "rule": {
         "lootSplit": "Fairer Anteil = Gesamtbilanz ÷ Anzahl der Spieler, abgerundet auf ganze Goldmünzen; die übrigen Münzen gehen einzeln an die Spieler mit der höchsten Bilanz (bei Gleichstand an den zuerst aufgeführten). Brauchen bis zu 20 Spieler eine Überweisung, sind es die wenigsten möglichen Überweisungen; bei mehr bringen sie trotzdem jeden Spieler genau auf seinen Anteil."
+      },
+      "title": "Loot-Aufteilung",
+      "card": "Den Text des Party Hunt Analysers einfügen und die Banküberweisungen erhalten, mit denen alle Spieler gleich viel Gewinn haben.",
+      "lead": "Füge den Text aus Tibias Party Hunt Analyser ein und sieh, wer wem wie viel zahlt, damit alle Spieler die Jagd mit demselben Gewinn – oder demselben Verlust – beenden. Alles wird in deinem Browser berechnet; der Text wird nirgendwohin gesendet oder gespeichert.",
+      "pasteTitle": "Jagdsitzung",
+      "paste": "Text des Party Hunt Analysers einfügen",
+      "pasteHint": "Öffne in Tibia den Party Hunt Analyser, klicke auf Copy to Clipboard und füge den Text hier ein.",
+      "typeNote": "Alle sollten denselben Loot Type verwenden: Market, NPC oder Leader. Die Aufteilung nutzt die Bilanzen genau so, wie der Analyser sie zeigt.",
+      "split": "Aufteilen",
+      "clear": "Leeren",
+      "players": {
+        "title": "Spieler",
+        "empty": "Noch keine Spieler. Füge oben den Text ein und klicke auf Aufteilen, oder füge Spieler von Hand hinzu."
+      },
+      "col": {
+        "player": "Spieler",
+        "loot": "Loot",
+        "supplies": "Supplies",
+        "balance": "Balance",
+        "extra": "Zusatzkosten",
+        "adjusted": "Bilanz nach Zusatzkosten",
+        "change": "Zahlt oder erhält",
+        "final": "Endet mit"
+      },
+      "leader": "Leader",
+      "manual": "von Hand hinzugefügt",
+      "extraLabel": "Zusatzkosten von {name}",
+      "extraHint": "Zusatzkosten: was ein Spieler für die Jagd bezahlt hat und der Analyser nicht mitzählt, etwa eine Prey Wildcard. Sie werden vor der Aufteilung von der Bilanz dieses Spielers abgezogen. Kurzschreibweise geht: 250k = 250.000.",
+      "remove": "Entfernen",
+      "removeLabel": "{name} entfernen",
+      "removed": "{name} wurde aus der Aufteilung entfernt.",
+      "add": {
+        "title": "Spieler hinzufügen",
+        "name": "Name",
+        "balance": "Balance",
+        "hint": "Ein Verlust ist eine negative Bilanz, etwa -50k."
+      },
+      "addPlayer": "Hinzufügen",
+      "added": "{name} wurde zur Aufteilung hinzugefügt.",
+      "waiting": "Füge den Text ein und klicke auf Aufteilen, um zu sehen, wer wem zahlt.",
+      "total": "Gesamtgewinn",
+      "share": "Gewinn pro Spieler",
+      "leftover": "{n} gp lassen sich nicht gleichmäßig aufteilen: je eine Münze bleibt bei den Spielern, die sonst am meisten zahlen würden; sie enden mit 1 gp mehr.",
+      "check": "Ausgeglichen: alle enden mit {share} gp, und alle Änderungen ergeben zusammen 0.",
+      "checkLeftover": "Ausgeglichen: alle enden mit {share} gp ({more} gp, wo eine übrige Münze bleibt; übrige Münzen: {n}), und alle Änderungen ergeben zusammen 0.",
+      "perPlayer": "Pro Spieler",
+      "pays": "zahlt {amount}",
+      "receives": "erhält {amount}",
+      "even": "nichts",
+      "transfers": {
+        "title": "Überweisungen",
+        "hint": "Jeder Zahlende sagt seine Zeile zu einem Bankier-NPC und bestätigt mit yes. Der Befehl bleibt englisch, so wie das Spiel ihn erwartet.",
+        "none": "Keine Überweisungen nötig: alle Spieler haben schon ihren fairen Anteil."
+      },
+      "copyAll": "Alle Überweisungen kopieren",
+      "copyLine": "Kopieren",
+      "note": {
+        "noTotals": "Keine Gruppensummen gefunden – prüfe, ob du den ganzen Text des Party Hunt Analysers kopiert hast.",
+        "notMinimal": "Bei mehr als 20 Spielern, die eine Überweisung brauchen, gleicht diese Liste genau aus, ist aber vielleicht nicht die kürzeste mögliche."
+      },
+      "error": {
+        "empty": "Füge zuerst den Text des Party Hunt Analysers ein.",
+        "noMembers": "Keine Gruppenmitglieder gefunden. Kopiere den Text aus dem Party Hunt Analyser, nicht aus dem Hunting Session Analyser.",
+        "line": "Eine Zeile des Textes konnte nicht gelesen werden.",
+        "lineAt": "Zeile {line}: {text}",
+        "mismatch": "Die Bilanz von {name} ist nicht Loot minus Supplies. Kopiere den Text erneut, ohne ihn zu ändern.",
+        "mismatchTotal": "Die Gruppenbilanz ist nicht die Summe der Bilanzen der Spieler. Kopiere den ganzen Text erneut, ohne ihn zu ändern.",
+        "duplicate": "{name} kommt zweimal im Text vor.",
+        "oneSession": "Füge nur eine Jagdsitzung ein.",
+        "tooLarge": "Diese Bilanzen sind zu groß, um sie genau aufzuteilen. Prüfe die Zahlen.",
+        "fewPlayers": "Für eine Aufteilung braucht es mindestens 2 Spieler.",
+        "fix": "Korrigiere die markierten Zusatzkosten, um die Aufteilung zu sehen.",
+        "nameEmpty": "Gib den Namen des Spielers ein.",
+        "nameTaken": "Dieser Spieler steht schon in der Liste."
       }
     },
     "vocation": {

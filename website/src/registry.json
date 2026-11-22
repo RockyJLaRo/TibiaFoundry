@@ -18,6 +18,7 @@
     {"id": "calc-stamina", "path": "calculators/stamina/", "template": "calc-stamina.html", "nav": "calc.stamina.title", "icon": "battery-medium", "calc": ["staminaRest"]},
     {"id": "calc-blessings", "path": "calculators/blessings/", "template": "calc-blessings.html", "nav": "calc.blessings.title", "icon": "sparkles", "calc": ["blessings"]},
     {"id": "calc-stats", "path": "calculators/character-stats/", "template": "calc-stats.html", "nav": "calc.stats.title", "icon": "heart-pulse", "calc": ["characterStats"]},
+    {"id": "calc-loot", "path": "calculators/loot-split/", "template": "calc-loot.html", "nav": "calc.loot.title", "icon": "coins", "calc": ["lootSplit"], "form": "custom"},
     {"id": "features", "path": "features/", "template": "features.html", "nav": "nav.item.features", "icon": "monitor"},
     {"id": "downloads", "path": "downloads/", "template": "downloads.html", "nav": "nav.downloads", "icon": "download"},
     {"id": "guides", "path": "guides/", "template": "guides.html", "nav": "nav.guides", "icon": "book-open"},
@@ -31,7 +32,7 @@
       {"page": "downloads"}, {"page": "features", "label": "nav.item.features"}, {"page": "guides"}, {"page": "about"}
     ]},
     {"id": "tools", "label": "nav.group.onlineTools", "items": [
-      {"page": "calculators"}, {"page": "calc-experience"}, {"page": "calc-stamina"}, {"page": "calc-blessings"}, {"page": "calc-stats"},
+      {"page": "calculators"}, {"page": "calc-experience"}, {"page": "calc-stamina"}, {"page": "calc-blessings"}, {"page": "calc-stats"}, {"page": "calc-loot"},
       {"page": "calculators", "hash": "today", "label": "nav.todayInTibia", "icon": "calendar"}
     ]},
     {"id": "community", "label": "nav.group.communityData", "items": [

@@ -56,7 +56,11 @@
       "calc.vocation.paladin",
       "calc.vocation.sorcerer",
       "calc.vocation.druid",
-      "calc.vocation.monk"
+      "calc.vocation.monk",
+      "calc.loot.col.loot",
+      "calc.loot.col.supplies",
+      "calc.loot.col.balance",
+      "calc.loot.add.balance"
     ],
     "programNames": "Names of the program's pages, tabs and tools are written as {app:Key}: the build inserts the program's own translation (src/TibiaFoundry.Core/Localization/Resources/Strings.<code>.xaml), so the site uses the same words as the screenshots. Where grammar needs another form, a translation may write the name itself."
   },
@@ -902,6 +906,10 @@
     "calc-stats": {
       "title": "Kalkulator statystyk postaci w Tibii",
       "description": "Punkty życia, mana i udźwig postaci w Tibii na dowolnym poziomie i w dowolnej profesji, także Monka – ze wzorem i źródłami."
+    },
+    "calc-loot": {
+      "title": "Podział łupu w Tibii",
+      "description": "Wklej tekst z Party Hunt Analysera w Tibii i otrzymaj najmniej przelewów bankowych, po których każdy gracz ma taki sam zysk – co do sztuki złota, liczone w twojej przeglądarce."
     }
   },
   "credits": {
@@ -1366,6 +1374,80 @@
     "loot": {
       "rule": {
         "lootSplit": "Uczciwy udział = łączny bilans ÷ liczba graczy, zaokrąglony w dół do pełnych sztuk złota; pozostałe monety trafiają po jednej do graczy z najwyższym bilansem (przy remisie do tego, który jest wyżej na liście). Gdy przelewu potrzebuje do 20 graczy, przelewów jest najmniej, ile to możliwe; przy większej liczbie każdy gracz i tak dostaje dokładnie swój udział."
+      },
+      "title": "Podział łupu",
+      "card": "Wklej tekst z Party Hunt Analysera i otrzymaj przelewy bankowe, po których każdy gracz ma taki sam zysk.",
+      "lead": "Wklej tekst z Party Hunt Analysera w Tibii, aby zobaczyć, kto komu płaci, tak by każdy gracz zakończył polowanie z takim samym zyskiem – albo taką samą stratą. Wszystko jest liczone w twojej przeglądarce; tekst nie jest nigdzie wysyłany ani zapisywany.",
+      "pasteTitle": "Sesja polowania",
+      "paste": "Wklej tekst z Party Hunt Analysera",
+      "pasteHint": "W Tibii otwórz Party Hunt Analyser, kliknij Copy to Clipboard i wklej tutaj tekst.",
+      "typeNote": "Wszyscy powinni używać tego samego Loot Type: Market, NPC albo Leader. Podział korzysta z bilansów dokładnie tak, jak pokazuje je analyser.",
+      "split": "Podziel",
+      "clear": "Wyczyść",
+      "players": {
+        "title": "Gracze",
+        "empty": "Brak graczy. Wklej tekst powyżej i kliknij Podziel albo dodaj graczy ręcznie."
+      },
+      "col": {
+        "player": "Gracz",
+        "loot": "Loot",
+        "supplies": "Supplies",
+        "balance": "Balance",
+        "extra": "Dodatkowe koszty",
+        "adjusted": "Bilans po dodatkowych kosztach",
+        "change": "Płaci lub otrzymuje",
+        "final": "Kończy z"
+      },
+      "leader": "Lider",
+      "manual": "dodany ręcznie",
+      "extraLabel": "Dodatkowe koszty: {name}",
+      "extraHint": "Dodatkowe koszty: to, co gracz zapłacił za polowanie, a czego analyser nie liczy, na przykład prey wildcard. Są odejmowane od bilansu tego gracza przed podziałem. Działa skrót: 250k = 250 000.",
+      "remove": "Usuń",
+      "removeLabel": "Usuń: {name}",
+      "removed": "Usunięto z podziału: {name}.",
+      "add": {
+        "title": "Dodaj gracza",
+        "name": "Nazwa",
+        "balance": "Balance",
+        "hint": "Strata to ujemny bilans, na przykład -50k."
+      },
+      "addPlayer": "Dodaj",
+      "added": "Dodano do podziału: {name}.",
+      "waiting": "Wklej tekst i kliknij Podziel, aby zobaczyć, kto komu płaci.",
+      "total": "Łączny zysk",
+      "share": "Zysk na gracza",
+      "leftover": "Nie da się równo podzielić {n} gp: po jednej monecie zostaje u graczy, którzy inaczej płaciliby najwięcej, więc kończą z 1 gp więcej.",
+      "check": "Rozliczone: każdy kończy z {share} gp, a wszystkie zmiany sumują się do 0.",
+      "checkLeftover": "Rozliczone: każdy kończy z {share} gp ({more} gp tam, gdzie zostaje pozostała moneta; pozostałe monety: {n}), a wszystkie zmiany sumują się do 0.",
+      "perPlayer": "Na gracza",
+      "pays": "płaci {amount}",
+      "receives": "otrzymuje {amount}",
+      "even": "nic",
+      "transfers": {
+        "title": "Przelewy",
+        "hint": "Każdy płacący mówi swoją linijkę do NPC bankiera i potwierdza słowem yes. Polecenie zostaje po angielsku, bo tak oczekuje go gra.",
+        "none": "Przelewy nie są potrzebne: każdy gracz ma już swój uczciwy udział."
+      },
+      "copyAll": "Kopiuj wszystkie przelewy",
+      "copyLine": "Kopiuj",
+      "note": {
+        "noTotals": "Nie znaleziono sum drużyny – sprawdź, czy skopiowano cały tekst z Party Hunt Analysera.",
+        "notMinimal": "Gdy przelewu potrzebuje więcej niż 20 graczy, ta lista rozlicza dokładnie, ale może nie być najkrótsza z możliwych."
+      },
+      "error": {
+        "empty": "Najpierw wklej tekst z Party Hunt Analysera.",
+        "noMembers": "Nie znaleziono członków drużyny. Skopiuj tekst z Party Hunt Analysera, a nie z Hunting Session Analysera.",
+        "line": "Nie udało się odczytać jednej linii tekstu.",
+        "lineAt": "Linia {line}: {text}",
+        "mismatch": "Bilans gracza {name} nie jest równy loot minus supplies. Skopiuj tekst ponownie bez zmian.",
+        "mismatchTotal": "Bilans drużyny nie jest sumą bilansów graczy. Skopiuj cały tekst ponownie bez zmian.",
+        "duplicate": "{name} występuje w tekście dwa razy.",
+        "oneSession": "Wklej tylko jedną sesję polowania.",
+        "tooLarge": "Te bilanse są zbyt duże, aby podzielić je dokładnie. Sprawdź liczby.",
+        "fewPlayers": "Do podziału potrzeba co najmniej 2 graczy.",
+        "fix": "Popraw zaznaczone dodatkowe koszty, aby zobaczyć podział.",
+        "nameEmpty": "Wpisz nazwę gracza.",
+        "nameTaken": "Ten gracz jest już na liście."
       }
     },
     "vocation": {

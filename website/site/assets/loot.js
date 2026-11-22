@@ -1,5 +1,5 @@
 /*
- * Loot splitter: Party Hunt Analyser text parser (page code is added below by the page script, browser only).
+ * Loot splitter: the Party Hunt Analyser text parser (pure, below) and the loot split page code (browser only, at the end).
  *
  * parseAnalyser(text) reads the text the Tibia client copies from the Party Hunt Analyser and returns
  *   { ok: true, lootType, session, members: [{ name, leader, loot, supplies, balance, damage, healing }] }
@@ -174,3 +174,327 @@
 
   return { parseAnalyser: parseAnalyser };
 });
+
+/*
+ * Loot split page (calculators/loot-split/, src/templates/calc-loot.html; browser only, inert in Node and on other pages).
+ *
+ * Split reads the pasted text with parseAnalyser and fills the player table (name, leader mark, loot, supplies, balance,
+ * an Extra Costs field, Remove); Add Player takes a name and a balance (a loss as a negative number). Every change of the
+ * player list or of an Extra Costs field (on change, not per keystroke) recomputes the split: the balances minus the
+ * extra costs go to TFFormulas.FORMULAS.lootSplit, whose transfers are checked against its final amounts before anything
+ * is shown. The totals, the leftover note and the check line sit in the one polite live region; the per-player table and
+ * the transfer lines ("transfer <amount> to <Name>", amount as plain digits, the name as written) follow it.
+ * Numbers are read and written in the page language. The page writes nothing to the address bar, storage or analytics.
+ */
+(function () {
+  "use strict";
+  if (typeof document === "undefined") return;
+  var root = document.querySelector("[data-loot]");
+  var L = typeof window !== "undefined" && window.TFLoot, F = window.TFFormulas, TF = window.TF;
+  if (!root || !L || !F || !TF) return;
+  var lang = (window.TF_I18N && window.TF_I18N.lang) || TF.lang || "en";
+  var MINUS = /^[-\u2212]\s*/;
+  var INVISIBLE = /[\u200b-\u200d\u2060\ufeff]/g;
+
+  function $(sel) { return root.querySelector(sel); }
+  function t(key, vars) { return TF.t(key, vars); }
+  function num(v) { return F.formatNumber(v, lang); }
+  function el(tag, attrs, children) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") e.textContent = attrs[k];
+      else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function icon(name) {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ic");
+    svg.setAttribute("aria-hidden", "true");
+    var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "#i-" + name);
+    svg.appendChild(use);
+    return svg;
+  }
+  function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
+  function show(node, on) { node.hidden = !on; }
+
+  var text = $("[data-loot-text]"), errorBox = $("[data-loot-error]");
+  var rowsBody = $("[data-loot-rows]"), tableWrap = $("[data-loot-table]"), empty = $("[data-loot-empty]"), extraHint = $("[data-loot-extra-hint]");
+  var addName = $("[data-add-name]"), addBalance = $("[data-add-balance]"), addError = $("[data-add-error]");
+  var calcError = $("[data-loot-calc-error]"), waiting = $("[data-loot-waiting]"), results = $("[data-loot-results]"), detail = $("[data-loot-detail]");
+  var totalOut = $('[data-loot-out="total"]'), shareOut = $('[data-loot-out="share"]'), leftoverOut = $('[data-loot-out="leftover"]');
+  var checkText = $("[data-loot-check-text]"), resultRows = $("[data-loot-result-rows]"), transfers = $("[data-loot-transfers]");
+  var none = $("[data-loot-none]"), transfersHint = $("[data-loot-transfers-hint]"), copyAll = $("[data-copy-all]");
+  var noteTotals = $('[data-loot-note="totals"]'), noteMinimal = $('[data-loot-note="minimal"]');
+  var headers = {
+    loot: t("calc.loot.col.loot"), supplies: t("calc.loot.col.supplies"), balance: t("calc.loot.col.balance"), extra: t("calc.loot.col.extra"),
+    adjusted: t("calc.loot.col.adjusted"), change: t("calc.loot.col.change"), final: t("calc.loot.col.final")
+  };
+
+  // players: { name, leader, loot, supplies, balance, manual, extraText, extra, extraError }
+  var players = [], noTotals = false, uid = 0;
+
+  // ------------------------------------------------------------------ paste and parse
+  function parseError(r) {
+    var parts = [], session = false;
+    if (r.error === "empty") parts.push(t("calc.loot.error.empty"));
+    else if (r.error === "noMembers") parts.push(t("calc.loot.error.noMembers"));
+    else if (r.error === "duplicate") { parts.push(t("calc.loot.error.duplicate", { name: r.name })); session = true; }
+    else if (r.error === "mismatch") parts.push(r.name ? t("calc.loot.error.mismatch", { name: r.name }) : t("calc.loot.error.mismatchTotal"));
+    else {
+      parts.push(t("calc.loot.error.line"));
+      if (r.line) parts.push({ line: t("calc.loot.error.lineAt", { line: String(r.line), text: r.text || "" }) });
+      session = /^session data\b/i.test(r.text || "");
+    }
+    if (session) parts.push(t("calc.loot.error.oneSession"));
+    return parts;
+  }
+
+  function showError(parts) {
+    errorBox.textContent = "";
+    if (!parts) {
+      show(errorBox, false);
+      text.removeAttribute("aria-invalid");
+      return;
+    }
+    // The message, then the line it could not read (as code) and the one-session hint, each on its own line.
+    parts.forEach(function (p, i) {
+      if (i) errorBox.appendChild(document.createTextNode(" "));
+      errorBox.appendChild(p.line ? el("code", { class: "loot-error-line", text: p.line }) : el("span", { class: "loot-error-part", text: p }));
+    });
+    show(errorBox, true);
+    text.setAttribute("aria-invalid", "true");
+    TF.announce(parts.map(function (p) { return p.line || p; }).join(" "));
+  }
+
+  // The party totals are a "Balance:" line of the header: a text with no more Balance lines than members has none.
+  function hasPartyTotals(value, members) {
+    var count = String(value).replace(INVISIBLE, "").split(/\r?\n/).filter(function (l) { return /^\s*balance\s*:/i.test(l); }).length;
+    return count > members;
+  }
+
+  function split() {
+    var value = text.value, r = L.parseAnalyser(value);
+    clearAddError();
+    if (!r.ok) {
+      players = [];
+      noTotals = false;
+      showError(parseError(r));
+    } else {
+      showError(null);
+      noTotals = !hasPartyTotals(value, r.members.length);
+      players = r.members.map(function (m) {
+        return { id: ++uid, name: m.name, leader: m.leader, loot: m.loot, supplies: m.supplies, balance: m.balance, manual: false, extraText: "", extra: 0, extraError: null };
+      });
+    }
+    renderPlayers();
+    compute();
+  }
+
+  function clearAll() {
+    text.value = "";
+    players = [];
+    noTotals = false;
+    showError(null);
+    clearAddError();
+    addName.value = "";
+    addBalance.value = "";
+    renderPlayers();
+    compute();
+    text.focus();
+  }
+
+  // ------------------------------------------------------------------ player table
+  function cell(label, value, cls) {
+    return el("td", { class: cls || "num", "data-label": label }, [value === null ? el("span", { class: "loot-na", "aria-hidden": "true", text: "\u2013" }) : num(value)]);
+  }
+
+  function readExtra(p) {
+    var s = String(p.extraText || "").trim();
+    p.extra = 0;
+    p.extraError = null;
+    if (s === "") return;
+    var r = F.parseNumber(s, lang, { integer: true });
+    if (r.error) p.extraError = t(r.error === "integer" ? "calc.error.integer" : r.error === "range" ? "calc.error.range" : "calc.error.format");
+    else p.extra = r.value;
+  }
+
+  function renderPlayers() {
+    rowsBody.textContent = "";
+    players.forEach(function (p) {
+      var errId = "loot-extra-error-" + p.id, echoId = "loot-extra-echo-" + p.id;
+      var input = el("input", { class: "input loot-extra", "data-extra": true, inputmode: "text", spellcheck: "false", autocomplete: "off", enterkeyhint: "done",
+        "aria-label": t("calc.loot.extraLabel", { name: p.name }), "aria-describedby": echoId + " " + errId });
+      input.value = p.extraText;
+      var echo = el("p", { class: "echo", id: echoId, "data-extra-echo": true });
+      var err = el("p", { class: "field-error", id: errId, "data-extra-error": true });
+      var tags = [];
+      if (p.leader) tags.push(el("span", { class: "loot-tag", text: t("calc.loot.leader") }));
+      if (p.manual) tags.push(el("span", { class: "loot-tag loot-tag-quiet", text: t("calc.loot.manual") }));
+      var remove = el("button", { type: "button", class: "btn btn-quiet loot-remove", "data-remove": true, "aria-label": t("calc.loot.removeLabel", { name: p.name }) },
+        [icon("x"), el("span", { text: t("calc.loot.remove") })]);
+      var tr = el("tr", { "data-player": p.name }, [
+        el("th", { scope: "row" }, [el("span", { class: "loot-name", text: p.name })].concat(tags)),
+        cell(headers.loot, p.loot), cell(headers.supplies, p.supplies), cell(headers.balance, p.balance),
+        el("td", { class: "loot-extra-cell", "data-label": headers.extra }, [el("div", { class: "loot-extra-field" }, [input, echo, err])]),
+        el("td", { class: "loot-actions" }, [remove])
+      ]);
+      tr._player = p;
+      rowsBody.appendChild(tr);
+      showExtra(tr, p);
+    });
+    show(tableWrap, players.length > 0);
+    show(extraHint, players.length > 0);
+    show(empty, players.length === 0);
+  }
+
+  function showExtra(tr, p) {
+    var input = tr.querySelector("[data-extra]"), echo = tr.querySelector("[data-extra-echo]"), err = tr.querySelector("[data-extra-error]");
+    setText(err, p.extraError || "");
+    setText(echo, !p.extraError && p.extra > 0 ? t("calc.readAs", { value: num(p.extra) }) : "");
+    if (p.extraError) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
+  }
+
+  function rowOf(node) { var tr = node.closest && node.closest("tr[data-player]"); return tr && tr._player ? tr : null; }
+
+  function remove(tr) {
+    var p = tr._player, i = players.indexOf(p);
+    if (i < 0) return;
+    players.splice(i, 1);
+    renderPlayers();
+    compute();
+    TF.announce(t("calc.loot.removed", { name: p.name }));
+    var next = rowsBody.querySelectorAll("[data-remove]")[Math.min(i, players.length - 1)];
+    (next || addName).focus();
+  }
+
+  // ------------------------------------------------------------------ add a player by hand
+  function clearAddError() {
+    addError.textContent = "";
+    addName.removeAttribute("aria-invalid");
+    addBalance.removeAttribute("aria-invalid");
+  }
+  function addFail(field, message) {
+    addError.textContent = message;
+    field.setAttribute("aria-invalid", "true");
+    field.focus();
+  }
+  function add() {
+    clearAddError();
+    var name = addName.value.replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
+    if (!name) return addFail(addName, t("calc.loot.error.nameEmpty"));
+    var lower = name.toLowerCase();
+    if (players.some(function (p) { return p.name.toLowerCase() === lower; })) return addFail(addName, t("calc.loot.error.nameTaken"));
+    var raw = addBalance.value.trim(), negative = MINUS.test(raw), rest = raw.replace(MINUS, "");
+    var r = rest === "" ? { error: "empty" } : F.parseNumber(rest, lang, { integer: true });
+    if (r.error) return addFail(addBalance, t(r.error === "empty" ? "calc.error.empty" : r.error === "integer" ? "calc.error.integer" : r.error === "range" ? "calc.error.range" : "calc.error.format"));
+    var balance = negative && r.value ? -r.value : r.value;
+    players.push({ id: ++uid, name: name, leader: false, loot: null, supplies: null, balance: balance, manual: true, extraText: "", extra: 0, extraError: null });
+    addName.value = "";
+    addBalance.value = "";
+    renderPlayers();
+    compute();
+    TF.announce(t("calc.loot.added", { name: name }));
+    addName.focus();
+  }
+
+  // ------------------------------------------------------------------ the split
+  function fail(key) {
+    setText(calcError, key ? t(key) : "");
+    show(calcError, !!key);
+  }
+
+  function compute() {
+    var problem = null, out = null, balances = players.map(function (p) { return p.balance - p.extra; });
+    if (!players.length) problem = "";
+    else if (players.some(function (p) { return p.extraError; })) problem = "calc.loot.error.fix";
+    else if (players.length < 2) problem = "calc.loot.error.fewPlayers";
+    else if (!balances.every(Number.isSafeInteger)) problem = "calc.loot.error.tooLarge";
+    else {
+      try { out = F.FORMULAS.lootSplit({ balances: balances }); } catch (e) { problem = e instanceof RangeError ? "calc.loot.error.tooLarge" : "calc.error.failed"; }
+      // Settlement check: the transfers take every balance exactly to its final amount, and the changes add up to 0.
+      if (out) {
+        var after = balances.slice(), sum = 0;
+        out.transfers.forEach(function (x) { after[x[0]] -= x[2]; after[x[1]] += x[2]; });
+        after.forEach(function (v, i) { sum += out.final[i] - balances[i]; });
+        if (sum !== 0 || after.some(function (v, i) { return v !== out.final[i]; })) { out = null; problem = "calc.error.failed"; }
+      }
+    }
+    fail(problem || null);
+    show(waiting, !out && !problem);
+    show(noteTotals, !!out && noTotals);
+    show(results, !!out);
+    show(detail, !!out);
+    if (!out) return;
+
+    setText(totalOut, num(out.total)); totalOut.setAttribute("data-value", String(out.total));
+    setText(shareOut, num(out.share)); shareOut.setAttribute("data-value", String(out.share));
+    if (out.leftover > 0) {
+      setText(leftoverOut, t("calc.loot.leftover", { n: num(out.leftover) }));
+      leftoverOut.setAttribute("data-value", String(out.leftover));
+    } else leftoverOut.removeAttribute("data-value");
+    show(leftoverOut, out.leftover > 0);
+    setText(checkText, out.leftover > 0 ? t("calc.loot.checkLeftover", { share: num(out.share), more: num(out.share + 1), n: num(out.leftover) })
+      : t("calc.loot.check", { share: num(out.share) }));
+
+    resultRows.textContent = "";
+    players.forEach(function (p, i) {
+      var change = balances[i] - out.final[i];   // above the share: pays; below: receives
+      var what = change > 0 ? t("calc.loot.pays", { amount: num(change) }) : change < 0 ? t("calc.loot.receives", { amount: num(-change) }) : t("calc.loot.even");
+      resultRows.appendChild(el("tr", { "data-result": p.name }, [
+        el("th", { scope: "row" }, [el("span", { class: "loot-name", text: p.name })]),
+        el("td", { class: "num", "data-label": headers.adjusted, "data-value": String(balances[i]), text: num(balances[i]) }),
+        el("td", { class: "num loot-change" + (change > 0 ? " loot-pays" : change < 0 ? " loot-gets" : ""), "data-label": headers.change, "data-diff": String(change), text: what }),
+        el("td", { class: "num loot-final", "data-label": headers.final, "data-final": true, "data-value": String(out.final[i]), text: num(out.final[i]) })
+      ]));
+    });
+
+    transfers.textContent = "";
+    var all = [];
+    out.transfers.forEach(function (x) {
+      var from = players[x[0]].name, line = "transfer " + x[2] + " to " + players[x[1]].name;
+      all.push(from + ": " + line);
+      var copy = el("button", { type: "button", class: "btn loot-copy", "data-copy": line },
+        [icon("copy"), el("span", { class: "copy-label", text: t("calc.loot.copyLine") }), el("span", { class: "sr-only", text: ": " + line })]);
+      transfers.appendChild(el("li", { class: "loot-transfer", "data-transfer": true, "data-from": from }, [
+        el("span", { class: "loot-payer", text: from }), el("code", { class: "loot-line", "data-transfer-line": true, text: line }), copy
+      ]));
+    });
+    show(transfers, out.transfers.length > 0);
+    show(transfersHint, out.transfers.length > 0);
+    show(none, out.transfers.length === 0);
+    show(copyAll.parentNode, out.transfers.length > 0);
+    // Plain text for game chat: the names as written, normal spaces.
+    copyAll.setAttribute("data-copy", all.join("\n").replace(/[\u00a0\u202f\u2009]/g, " "));
+    show(noteMinimal, !out.minimal);
+  }
+
+  // ------------------------------------------------------------------ events
+  $("[data-loot-split]").addEventListener("click", split);
+  $("[data-loot-clear]").addEventListener("click", clearAll);
+  text.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); split(); } });
+  $("[data-add]").addEventListener("click", add);
+  [addName, addBalance].forEach(function (f) {
+    f.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); add(); } });
+  });
+  rowsBody.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest("[data-remove]"), tr = btn && rowOf(btn);
+    if (tr) remove(tr);
+  });
+  function extraChanged(e) {
+    if (!e.target.hasAttribute || !e.target.hasAttribute("data-extra")) return;
+    var tr = rowOf(e.target);
+    if (!tr) return;
+    tr._player.extraText = e.target.value;
+    readExtra(tr._player);
+    showExtra(tr, tr._player);
+    compute();
+  }
+  rowsBody.addEventListener("change", extraChanged);
+  rowsBody.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.hasAttribute && e.target.hasAttribute("data-extra")) { e.preventDefault(); extraChanged(e); } });
+  renderPlayers();
+  compute();
+  root.setAttribute("data-ready", "1");
+})();

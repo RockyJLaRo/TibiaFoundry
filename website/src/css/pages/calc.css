@@ -49,3 +49,59 @@
 @media (min-width: 768px) {
   .calc { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; gap: 20px; }
 }
+
+/* ------------------------------------------------------------------ loot split page (src/js/loot.js): paste, players, result, one column;
+   the player and result tables stack as cards on phones like every .data-table (data.css). Gold only as the results' inlay line,
+   the focus ring and the primary buttons. */
+.loot { grid-template-columns: minmax(0, 1fr); }
+.loot-paste .calc-actions .btn { flex: 0 0 auto; }
+.loot-text { min-height: 10rem; resize: vertical; font: 400 max(16px, .95rem)/1.45 var(--mono); white-space: pre; overflow-wrap: normal; overflow: auto; }
+.loot-error { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--status-danger); border-radius: var(--radius-medium); background: var(--status-danger-soft); }
+.loot-error-line { justify-self: start; max-width: 100%; color: var(--text-primary); font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; }
+.loot-players { display: grid; gap: 12px; min-width: 0; padding: 18px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-medium); }
+.loot-table th[scope="row"] { min-width: 9rem; }
+.loot-name { overflow-wrap: anywhere; }
+.loot-tag { display: inline-block; margin-left: .5em; padding: .05em .45em; border: 1px solid var(--border-strong); border-radius: var(--radius-small);
+  color: var(--text-secondary); font-size: .75rem; font-weight: 600; vertical-align: .1em; }
+.loot-tag-quiet { font-weight: 400; }
+.loot-na { color: var(--text-secondary); }
+.loot-extra-cell { min-width: 9.5rem; }
+.loot-extra-field { display: grid; gap: 4px; }
+.loot-table td { vertical-align: middle; }
+.loot-actions { width: 1%; white-space: nowrap; text-align: right !important; }
+.loot-add { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.loot-add-title { margin: 0; font: 600 1rem/1.3 var(--font-display); }
+.loot-add-fields { display: grid; gap: 10px; }
+.loot-add-fields .input { font-size: max(16px, 1rem); }
+.loot-add-fields .btn { justify-self: start; }
+.loot-results { display: grid; gap: 12px; padding: 18px; }
+.loot-results .calc-panel-title { margin: 0; }
+.loot-note { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 12px; border: 1px solid var(--border-subtle); border-left: 3px solid var(--status-warning);
+  border-radius: var(--radius-medium); background: var(--status-warning-soft); color: var(--text-primary); }
+.loot-note .ic { flex: none; margin-top: 2px; color: var(--status-warning); }
+.loot-leftover { margin: 4px 0 0; }
+.loot-check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border-subtle); font-weight: 600; }
+.loot-check .ic { flex: none; margin-top: 2px; color: var(--status-success); }
+.loot-detail { display: grid; gap: 10px; min-width: 0; }
+.loot-sub { margin: 8px 0 0; font: 600 1.05rem/1.3 var(--font-display); }
+.loot-result-table td.loot-pays { color: var(--text-primary); font-weight: 600; }
+.loot-result-table td.loot-final { font-weight: 600; }
+.loot-transfers { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: none; }
+.loot-transfer { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "payer copy" "line copy"; align-items: center; gap: 4px 12px;
+  padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-medium); background: var(--bg-canvas); }
+.loot-payer { grid-area: payer; font-weight: 600; overflow-wrap: anywhere; }
+.loot-line { grid-area: line; justify-self: start; max-width: 100%; overflow-wrap: anywhere; font-size: .95rem; }
+.loot-transfer .loot-copy { grid-area: copy; }
+.loot-none { margin: 0; color: var(--text-secondary); }
+@media (min-width: 640px) {
+  .loot-add-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) auto; align-items: end; }
+}
+@media (max-width: 639.98px) {
+  .loot-table th[scope="row"] { min-width: 0; }
+  .loot-extra-cell { min-width: 0; }
+  .loot-table td.loot-actions { display: block; width: 100%; text-align: left !important; }
+  .loot-table td.loot-actions::before { content: none; }
+  .loot-transfer { grid-template-columns: minmax(0, 1fr); grid-template-areas: "payer" "line" "copy"; }
+  .loot-transfer .loot-copy { justify-self: start; }
+  .loot-result-table td::before { font-weight: 400; }   /* the stacked label stays regular next to a bold amount */
+}

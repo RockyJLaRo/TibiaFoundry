@@ -60,7 +60,11 @@
       "calc.vocation.paladin",
       "calc.vocation.sorcerer",
       "calc.vocation.druid",
-      "calc.vocation.monk"
+      "calc.vocation.monk",
+      "calc.loot.col.loot",
+      "calc.loot.col.supplies",
+      "calc.loot.col.balance",
+      "calc.loot.add.balance"
     ],
     "programNames": "Names of the program's pages, tabs and tools are written as {app:Key}: the build inserts the program's own translation (src/TibiaFoundry.Core/Localization/Resources/Strings.<code>.xaml), so the site uses the same words as the screenshots. Where grammar needs another form, a translation may write the name itself."
   },
@@ -902,6 +906,10 @@
     "calc-stats": {
       "title": "Calculadora de stats del personaje de Tibia",
       "description": "Puntos de vida, maná y capacidad de un personaje de Tibia en cualquier nivel y vocación, incluido el Monk – con fórmula y fuentes."
+    },
+    "calc-loot": {
+      "title": "Reparto de botín de Tibia",
+      "description": "Pega el texto del Party Hunt Analyser de Tibia y obtén las menos transferencias bancarias posibles para que todos los jugadores tengan la misma ganancia – exacto a la moneda de oro, calculado en tu navegador."
     }
   },
   "credits": {
@@ -1366,6 +1374,80 @@
     "loot": {
       "rule": {
         "lootSplit": "Parte justa = balance total ÷ número de jugadores, redondeado hacia abajo a monedas de oro enteras; las monedas sobrantes van una a una a los jugadores con el balance más alto (en caso de empate, al que aparece primero). Si hasta 20 jugadores necesitan una transferencia, las transferencias son las mínimas posibles; con más, igualmente dejan a cada jugador exactamente con su parte."
+      },
+      "title": "Reparto de botín",
+      "card": "Pega el texto del Party Hunt Analyser y obtén las transferencias bancarias que dejan a todos los jugadores con la misma ganancia.",
+      "lead": "Pega el texto del Party Hunt Analyser de Tibia para ver quién paga a quién, de modo que cada jugador termine la cacería con la misma ganancia – o la misma pérdida. Todo se calcula en tu navegador; el texto no se envía ni se guarda en ningún sitio.",
+      "pasteTitle": "Sesión de caza",
+      "paste": "Pega el texto del Party Hunt Analyser",
+      "pasteHint": "En Tibia, abre el Party Hunt Analyser, pulsa Copy to Clipboard y pega aquí el texto.",
+      "typeNote": "Todos deberían usar el mismo Loot Type: Market, NPC o Leader. El reparto usa los balances exactamente como los muestra el analyser.",
+      "split": "Repartir",
+      "clear": "Borrar",
+      "players": {
+        "title": "Jugadores",
+        "empty": "Aún no hay jugadores. Pega el texto arriba y pulsa Repartir, o añade jugadores a mano."
+      },
+      "col": {
+        "player": "Jugador",
+        "loot": "Loot",
+        "supplies": "Supplies",
+        "balance": "Balance",
+        "extra": "Gastos extra",
+        "adjusted": "Balance tras gastos extra",
+        "change": "Paga o recibe",
+        "final": "Termina con"
+      },
+      "leader": "Líder",
+      "manual": "añadido a mano",
+      "extraLabel": "Gastos extra de {name}",
+      "extraHint": "Gastos extra: lo que un jugador pagó para la cacería y el analyser no cuenta, como un prey wildcard. Se restan del balance de ese jugador antes del reparto. Se admite la abreviatura: 250k = 250 000.",
+      "remove": "Quitar",
+      "removeLabel": "Quitar a {name}",
+      "removed": "{name} se quitó del reparto.",
+      "add": {
+        "title": "Añadir un jugador",
+        "name": "Nombre",
+        "balance": "Balance",
+        "hint": "Una pérdida es un balance negativo, como -50k."
+      },
+      "addPlayer": "Añadir",
+      "added": "{name} se añadió al reparto.",
+      "waiting": "Pega el texto y pulsa Repartir para ver quién paga a quién.",
+      "total": "Ganancia total",
+      "share": "Ganancia por jugador",
+      "leftover": "{n} gp no se pueden repartir por igual: una moneda para cada uno se queda con los jugadores que pagarían más, así que terminan con 1 gp más.",
+      "check": "Saldado: todos terminan con {share} gp, y todos los cambios suman 0.",
+      "checkLeftover": "Saldado: todos terminan con {share} gp ({more} gp donde queda una moneda sobrante; monedas sobrantes: {n}), y todos los cambios suman 0.",
+      "perPlayer": "Por jugador",
+      "pays": "paga {amount}",
+      "receives": "recibe {amount}",
+      "even": "nada",
+      "transfers": {
+        "title": "Transferencias",
+        "hint": "Cada pagador dice su línea a un NPC banquero y confirma con yes. El comando queda en inglés, como lo espera el juego.",
+        "none": "No hacen falta transferencias: cada jugador ya tiene su parte justa."
+      },
+      "copyAll": "Copiar todas las transferencias",
+      "copyLine": "Copiar",
+      "note": {
+        "noTotals": "No se encontraron los totales del grupo – comprueba que copiaste todo el texto del Party Hunt Analyser.",
+        "notMinimal": "Con más de 20 jugadores que necesitan una transferencia, esta lista salda exactamente, pero puede no ser la más corta posible."
+      },
+      "error": {
+        "empty": "Primero pega el texto del Party Hunt Analyser.",
+        "noMembers": "No se encontraron miembros del grupo. Copia el texto del Party Hunt Analyser, no del Hunting Session Analyser.",
+        "line": "No se pudo leer una línea del texto.",
+        "lineAt": "Línea {line}: {text}",
+        "mismatch": "El balance de {name} no es loot menos supplies. Copia el texto de nuevo sin cambiarlo.",
+        "mismatchTotal": "El balance del grupo no es la suma de los balances de los jugadores. Copia todo el texto de nuevo sin cambiarlo.",
+        "duplicate": "{name} aparece dos veces en el texto.",
+        "oneSession": "Pega solo una sesión de caza.",
+        "tooLarge": "Estos balances son demasiado grandes para repartirlos exactamente. Revisa los números.",
+        "fewPlayers": "Para un reparto hacen falta al menos 2 jugadores.",
+        "fix": "Corrige los gastos extra marcados para ver el reparto.",
+        "nameEmpty": "Escribe el nombre del jugador.",
+        "nameTaken": "Este jugador ya está en la lista."
       }
     },
     "vocation": {

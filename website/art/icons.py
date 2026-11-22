@@ -26,7 +26,7 @@ ICONS = {
     "list-filter": "filter", "arrow-left": "previous page", "arrow-right": "next page", "user": "character", "users": "guild",
     "globe": "world", "trophy": "highscores", "house": "houses", "skull": "kill statistics", "paw-print": "creatures",
     "crown": "bosses", "wand-sparkles": "spells", "newspaper": "news", "archive": "news archive", "flag": "fansites",
-    "anvil": "Tibia Foundry (the foundry)", "gem": "boosted", "calendar": "date", "map-pin": "location", "coins": "price",
+    "anvil": "Tibia Foundry (the foundry)", "gem": "boosted", "calendar": "date", "map-pin": "location", "coins": "price (and the loot splitter)",
     "user-round": "creator / contact person", "package": "installer",
     "calculator": "calculators", "trending-up": "experience and level calculator", "clock": "time (server save, countdowns)",
     "battery-medium": "stamina calculator", "heart-pulse": "character stats calculator (hit points, mana)", "sparkles": "blessings calculator",

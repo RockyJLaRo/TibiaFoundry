@@ -843,6 +843,10 @@
     "calc-stats": {
       "title": "Tibia Character Stats Calculator",
       "description": "Hit points, mana and capacity of a Tibia character at any level and vocation, including the Monk – with formula and sources."
+    },
+    "calc-loot": {
+      "title": "Tibia Loot Splitter",
+      "description": "Paste Tibia's Party Hunt Analyser text and get the fewest bank transfers that give every player the same profit – exact to the gold coin, calculated in your browser."
     }
   },
   "credits": {
@@ -1307,6 +1311,80 @@
     "loot": {
       "rule": {
         "lootSplit": "Fair share = total balance ÷ number of players, rounded down to whole gold coins; the coins left over go one each to the players with the highest balances (on a tie, the one listed first). When up to 20 players need a transfer, the transfers are the fewest possible; with more, they still bring every player exactly to their share."
+      },
+      "title": "Loot Splitter",
+      "card": "Paste the Party Hunt Analyser text and get the bank transfers that give every player the same profit.",
+      "lead": "Paste the text from Tibia's Party Hunt Analyser to see who pays whom, so every player ends the hunt with the same profit – or the same loss. Everything is calculated in your browser; the text is not sent or saved anywhere.",
+      "pasteTitle": "Hunt Session",
+      "paste": "Paste the Party Hunt Analyser text",
+      "pasteHint": "In Tibia, open the Party Hunt Analyser, press Copy to Clipboard and paste the text here.",
+      "typeNote": "Everyone should use the same Loot Type: Market, NPC or Leader. The split uses the balances exactly as the analyser shows them.",
+      "split": "Split",
+      "clear": "Clear",
+      "players": {
+        "title": "Players",
+        "empty": "No players yet. Paste the text above and press Split, or add players by hand."
+      },
+      "col": {
+        "player": "Player",
+        "loot": "Loot",
+        "supplies": "Supplies",
+        "balance": "Balance",
+        "extra": "Extra Costs",
+        "adjusted": "Balance after Extra Costs",
+        "change": "Pays or Receives",
+        "final": "Ends With"
+      },
+      "leader": "Leader",
+      "manual": "added by hand",
+      "extraLabel": "Extra costs of {name}",
+      "extraHint": "Extra Costs: what a player paid for the hunt that the analyser does not count, such as a prey wildcard. They are taken off that player's balance before the split. Shorthand works: 250k = 250,000.",
+      "remove": "Remove",
+      "removeLabel": "Remove {name}",
+      "removed": "{name} was removed from the split.",
+      "add": {
+        "title": "Add a Player",
+        "name": "Name",
+        "balance": "Balance",
+        "hint": "A loss is a negative balance, like -50k."
+      },
+      "addPlayer": "Add Player",
+      "added": "{name} was added to the split.",
+      "waiting": "Paste the text and press Split to see who pays whom.",
+      "total": "Total Profit",
+      "share": "Profit per Player",
+      "leftover": "{n} gp cannot be split evenly: one coin each stays with the players who would otherwise pay the most, so they end with 1 gp more.",
+      "check": "Settled: everyone ends with {share} gp, and all changes add up to 0.",
+      "checkLeftover": "Settled: everyone ends with {share} gp ({more} gp where a leftover coin stays; leftover coins: {n}), and all changes add up to 0.",
+      "perPlayer": "Per Player",
+      "pays": "pays {amount}",
+      "receives": "receives {amount}",
+      "even": "nothing",
+      "transfers": {
+        "title": "Transfers",
+        "hint": "Each payer says their line to a banker NPC and confirms with yes. The command stays in English, as the game expects it.",
+        "none": "No transfers needed: every player already has the fair share."
+      },
+      "copyAll": "Copy All Transfers",
+      "copyLine": "Copy",
+      "note": {
+        "noTotals": "No party totals found – check that you copied the whole Party Hunt Analyser text.",
+        "notMinimal": "With more than 20 players who need a transfer, this list settles exactly but may not be the shortest possible."
+      },
+      "error": {
+        "empty": "Paste the Party Hunt Analyser text first.",
+        "noMembers": "No party members found. Copy the text from the Party Hunt Analyser, not from the Hunting Session Analyser.",
+        "line": "A line of the text could not be read.",
+        "lineAt": "Line {line}: {text}",
+        "mismatch": "The balance of {name} is not loot minus supplies. Copy the text again without changing it.",
+        "mismatchTotal": "The party balance is not the sum of the players' balances. Copy the whole text again without changing it.",
+        "duplicate": "{name} appears twice in the text.",
+        "oneSession": "Paste one hunt session only.",
+        "tooLarge": "These balances are too large to split exactly. Check the numbers.",
+        "fewPlayers": "At least 2 players are needed for a split.",
+        "fix": "Correct the marked extra costs to see the split.",
+        "nameEmpty": "Enter the player's name.",
+        "nameTaken": "This player is already in the list."
       }
     },
     "vocation": {
