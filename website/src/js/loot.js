@@ -17,8 +17,8 @@
  *    stray line before the header was read as a member (reported at that line, as the member has no fields yet) or a
  *    second session's header follows (reported at the header line).
  *  - the party totals read as a player under a stray line are a "line" error at that line: when members' fields are
- *    indented, a member whose fields are all flush left; and (3+ members) a member whose Loot, Supplies and Balance
- *    each equal the sum of all the other members.
+ *    indented, a member whose fields are all flush left; and (3+ members, only when the header has no Balance) a member
+ *    whose Loot, Supplies and Balance each equal the sum of all the other members.
  *  - zero-width characters are removed everywhere. A repeated numeric key in one member (or the header), an indented
  *    list line after a member has started, a second "(Leader)" and an empty name are "line" errors.
  *  - a trailing "(Leader)" on a name marks the leader and is removed from the name. Names compare case-insensitively.
@@ -152,9 +152,9 @@
       if (mem.balance !== mem.loot - mem.supplies) return fail("mismatch", { name: mem.name });
       sum += mem.balance; sumLoot += mem.loot; sumSupplies += mem.supplies;
     }
-    // A member whose Loot, Supplies and Balance each equal the sum of at least 2 other members is the party totals
-    // read as a player (a stray line above the header's numbers).
-    for (i2 = 0; i2 < members.length && members.length >= 3; i2++) {
+    // Without a header Balance, a member whose Loot, Supplies and Balance each equal the sum of at least 2 other members is
+    // the party totals read as a player (a stray line above the header's numbers). With one, such a member is a real player.
+    for (i2 = 0; i2 < members.length && members.length >= 3 && typeof header.balance !== "number"; i2++) {
       mem = members[i2];
       if (sumLoot - mem.loot === mem.loot && sumSupplies - mem.supplies === mem.supplies && sum - mem.balance === mem.balance)
         return fail("line", { line: mem.n, text: mem.t });

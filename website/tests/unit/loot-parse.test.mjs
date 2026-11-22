@@ -237,8 +237,9 @@ test("a stray line after the header-only keys is an error at that line (C1 inden
 });
 
 test("a stray line before a header without Session lines is an error at that line (C5, C6)", () => {
-  lineErr(parseAnalyser("Party Hunt Analyser\n" + readme.split("\n").slice(3).join("\n")), "Party Hunt Analyser");
-  lineErr(parseAnalyser("Party Hunt Analyser\n" + spec.split("\n").slice(3).join("\n")), "Party Hunt Analyser");
+  assert.equal(lineErr(parseAnalyser("Party Hunt Analyser\n" + readme.split("\n").slice(3).join("\n")), "Party Hunt Analyser").line, 1);
+  assert.equal(lineErr(parseAnalyser("Party Hunt Analyser\n" + spec.split("\n").slice(3).join("\n")), "Party Hunt Analyser").line, 1);
+  assert.equal(lineErr(parseAnalyser("Party Hunt Analyser\n" + plan.split("\n").slice(3).join("\n")), "Party Hunt Analyser").line, 1);
 });
 
 test("each guard on its own: flush-left fields among indented members; a member equal to the sum of the others", () => {
@@ -251,4 +252,35 @@ test("each guard on its own: flush-left fields among indented members; a member 
   assert.equal(lineErr(parseAnalyser(flat), "Total").line, 1);
   // equal Balance alone is a real party, not the totals
   assert.equal(parseAnalyser(flat.replace("Loot: 30", "Loot: 31").replace("Supplies: 12", "Supplies: 13")).ok, true);
+});
+
+// ---- Final review: the party-totals guard runs only when the header has no Balance ----
+// With header totals, a member whose Loot, Supplies and Balance each equal the sum of the others is a real player.
+const party = (rows, totals, indent) => {
+  const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
+  const lines = ["Session data: From 2026-11-21, 10:00:00 to 2026-11-21, 11:00:00", "Session: 01:00h", "Loot Type: Market"];
+  if (totals) lines.push("Loot: " + sum(1), "Supplies: " + sum(2), "Balance: " + sum(3));
+  rows.forEach((r) => lines.push(r[0], indent + "Loot: " + r[1], indent + "Supplies: " + r[2], indent + "Balance: " + r[3]));
+  return lines.join("\n");
+};
+
+test("valid 3-player texts with header totals parse (100/50/50, 60/30/30, 40/20/20, all zero), indented and flat", () => {
+  const cases = [
+    [["Alpha", 100, 0, 100], ["Beta", 50, 0, 50], ["Gamma", 50, 0, 50]],
+    [["Alpha", 60, 0, 60], ["Beta", 30, 0, 30], ["Gamma", 30, 0, 30]],
+    [["Alpha", 40, 0, 40], ["Beta", 20, 0, 20], ["Gamma", 20, 0, 20]],
+    [["Alpha", 120, 20, 100], ["Beta", 70, 20, 50], ["Gamma", 50, 0, 50]],
+    [["Alpha", 0, 0, 0], ["Beta", 0, 0, 0], ["Gamma", 0, 0, 0]],
+    [["Alpha", 0, 0, 0], ["Beta", 0, 0, 0], ["Gamma", 0, 0, 0], ["Delta", 0, 0, 0]],
+  ];
+  for (const rows of cases) for (const indent of ["\t", "    ", ""]) {
+    const r = parseAnalyser(party(rows, true, indent));
+    assert.equal(r.ok, true, JSON.stringify([rows, indent, r]));
+    assert.deepEqual(r.members.map((x) => [x.name, x.loot, x.supplies, x.balance]), rows);
+  }
+});
+
+test("without header totals the same party still hits the guard (a stray line may hold the totals)", () => {
+  const rows = [["Alpha", 100, 0, 100], ["Beta", 50, 0, 50], ["Gamma", 50, 0, 50]];
+  assert.equal(lineErr(parseAnalyser(party(rows, false, "")), "Alpha").line, 4);
 });
