@@ -1294,7 +1294,7 @@
       "hp": "Hit points",
       "mana": "Mana",
       "cap": "Capacity (oz)",
-      "note": "Base values without equipment, Wheel of Destiny or other bonuses. Choosing the vocation after level 8 gives lower values than shown (for example permanently less capacity for knights and paladins). Capacity includes the +200 oz base of the October 2025 update (CipSoft news, 15 October 2025), which the game only applies once a character has levelled up.",
+      "note": "Base values without equipment, Wheel of Destiny or other bonuses. Choosing the vocation after level 8 gives lower values than shown (for example permanently less capacity for knights and paladins). Capacity includes the +200 oz base of the October 2025 update, which the game only applies once a character has levelled up.",
       "error": {
         "level": "Enter a level from 1 to 20,000."
       },

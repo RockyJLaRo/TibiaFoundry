@@ -1365,7 +1365,7 @@
       "hp": "Pontos de vida",
       "mana": "Mana",
       "cap": "Capacidade (oz)",
-      "note": "Valores base sem equipamento, Wheel of Destiny ou outros bônus. Escolher a vocação depois do nível 8 dá valores menores que os mostrados (por exemplo, capacidade permanentemente menor para knights e paladins). A capacidade inclui a base de +200 oz da atualização de outubro de 2025 (notícia da CipSoft de 15 de outubro de 2025), que o jogo só aplica depois que o personagem sobe de nível.",
+      "note": "Valores base sem equipamento, Wheel of Destiny ou outros bônus. Escolher a vocação depois do nível 8 dá valores menores que os mostrados (por exemplo, capacidade permanentemente menor para knights e paladins). A capacidade inclui a base de +200 oz da atualização de outubro de 2025, que o jogo só aplica depois que o personagem sobe de nível.",
       "error": {
         "level": "Digite um nível de 1 a 20.000."
       },

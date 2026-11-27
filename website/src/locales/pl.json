@@ -1358,7 +1358,7 @@
       "hp": "Punkty życia",
       "mana": "Mana",
       "cap": "Udźwig (oz)",
-      "note": "Wartości bazowe bez ekwipunku, Wheel of Destiny i innych bonusów. Wybór profesji po poziomie 8 daje niższe wartości niż pokazane (na przykład na stałe mniejszy udźwig knightów i paladynów). Udźwig zawiera bazowe +200 oz z aktualizacji z października 2025 (wiadomość CipSoftu z 15 października 2025), które gra stosuje dopiero po awansie postaci na kolejny poziom.",
+      "note": "Wartości bazowe bez ekwipunku, Wheel of Destiny i innych bonusów. Wybór profesji po poziomie 8 daje niższe wartości niż pokazane (na przykład na stałe mniejszy udźwig knightów i paladynów). Udźwig zawiera bazowe +200 oz z aktualizacji z października 2025, które gra stosuje dopiero po awansie postaci na kolejny poziom.",
       "error": {
         "level": "Wpisz poziom od 1 do 20 000."
       },

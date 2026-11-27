@@ -1369,7 +1369,7 @@
       "hp": "Trefferpunkte",
       "mana": "Mana",
       "cap": "Tragkraft (oz)",
-      "note": "Grundwerte ohne Ausrüstung, Wheel of Destiny oder andere Boni. Wer die Berufung erst nach Level 8 wählt, hat niedrigere Werte als angezeigt (zum Beispiel dauerhaft weniger Tragkraft bei Rittern und Paladinen). Die Tragkraft enthält die +200 oz Basis des Updates vom Oktober 2025 (CipSoft-Nachricht vom 15. Oktober 2025), die das Spiel erst anwendet, wenn der Charakter ein Level aufgestiegen ist.",
+      "note": "Grundwerte ohne Ausrüstung, Wheel of Destiny oder andere Boni. Wer die Berufung erst nach Level 8 wählt, hat niedrigere Werte als angezeigt (zum Beispiel dauerhaft weniger Tragkraft bei Rittern und Paladinen). Die Tragkraft enthält die +200 oz Basis des Updates vom Oktober 2025, die das Spiel erst anwendet, wenn der Charakter ein Level aufgestiegen ist.",
       "error": {
         "level": "Gib ein Level von 1 bis 20.000 ein."
       },
