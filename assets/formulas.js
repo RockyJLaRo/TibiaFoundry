@@ -168,6 +168,30 @@
         cap: 600 + 10 * early + g[2] * late
       };
     },
+    // What a death costs on a regular (not Retro Hardcore PvP) world, from TibiaWiki's Death and Blessings pages. The full
+    // loss is 10% of the total experience up to level 23 and ((L + 50) / 100) x 50 x (L^2 - 5L + 8) from level 24; skills and
+    // magic level lose the same share of their progress. Promotion takes 30 points off and each of the 7 blessings 8
+    // (Twist of Fate is not one of them), so loss = full x (100 - reduction) / 100, rounded down to whole points (TibiaWiki does
+    // not say how the game rounds). Integer arithmetic up to the final division: full is a whole number (the total experience
+    // is a multiple of 50; L(L - 5) is even), and full x 100 stays far below 2^53 up to level 20,000.
+    // levels = loss / experience from level L - 1 to L (TibiaWiki's "a level 100 loses 1.5 levels"), 2 decimals;
+    // share = percent of the total experience (TibiaWiki's 3.7685% at level 200), 4 decimals; item loss from TibiaWiki's table.
+    deathLoss: function (i) {
+      var L = i.level, n = Number(i.blessings), reduction = 8 * n + (i.promoted === "yes" ? 30 : 0);
+      var total = function (x) { return (50 * (x * x * x - 6 * x * x + 17 * x - 12)) / 3; };
+      var all = total(L), full = L <= 23 ? all / 10 : ((L + 50) * (L * L - 5 * L + 8)) / 2;
+      var loss = Math.floor((full * (100 - reduction)) / 100);
+      var round = function (x, d) { var k = Math.pow(10, d); return Math.round(x * k) / k; };
+      return {
+        loss: loss,
+        levels: round(loss / (all - total(L - 1)), 2),
+        share: round((full * (100 - reduction)) / all, 4),
+        reduction: reduction,
+        saved: full - loss,
+        equipment: [10, 7, 4.5, 2.5, 1, 0, 0, 0][n],
+        container: [100, 70, 45, 25, 10, 0, 0, 0][n]
+      };
+    },
     // Party loot settlement from each player's balance (gp, as printed by the Party Hunt Analyser). Everyone ends with
     // share = floor(total / N); the leftover = total - share * N (0 <= leftover < N) players with the largest balance - share
     // (ties: earlier in the input) end with share + 1. Transfers are the fewest possible: k - g, with k the players whose
