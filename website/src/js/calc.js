@@ -9,7 +9,8 @@
  *            each followed by <p data-echo="<field>"> ("read as ...") and <p data-error="<field>"> (inline error).
  *            data-shorthand on a number field that offers "1.5kk" (an unreadable value then shows calc.error.format).
  *   formulas <el data-formula="<id>" data-args="a,b" or "level=from" data-prefix="from">: calls FORMULAS[id] with
- *            those fields; its outputs go to <span data-out="[prefix.]key" data-format="number|duration">, which
+ *            those fields; its outputs go to <span data-out="[prefix.]key" data-format="number|duration|percent"> (percent: the number
+ *            followed by calc.unit.percent, e.g. "3.7685%"), which
  *            receive the text in the page language and data-value="<raw value>". These sit in one aria-live="polite"
  *            region (.calc-live); every [data-row] is aria-atomic, so a change reads the row's label with its value,
  *            and a value is only written when its text changes.
@@ -166,7 +167,8 @@
       each(form.querySelectorAll("[data-out]"), function (o) {
         var name = o.getAttribute("data-out"), v = results[name];
         if (!Object.prototype.hasOwnProperty.call(results, name)) return setOut(o, null);
-        setOut(o, v, o.getAttribute("data-format") === "duration" ? duration(v) : num(v));
+        var format = o.getAttribute("data-format");
+        setOut(o, v, format === "duration" ? duration(v) : format === "percent" ? TF.t("calc.unit.percent", { value: num(v) }) : num(v));
       });
       lastResults = results;
       lastOk = valid && !problem;

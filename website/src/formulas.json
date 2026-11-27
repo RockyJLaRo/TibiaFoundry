@@ -1160,6 +1160,536 @@
       ]
     },
     {
+      "id": "deathLoss",
+      "calc": "death",
+      "rule": "calc.death.rule.deathLoss",
+      "sources": [
+        {
+          "url": "https://tibia.fandom.com/wiki/Death",
+          "kind": "wiki",
+          "read": "2026-11-27",
+          "note": "Levels 1-23 lose 10% of experience, skill tries and spent mana; from level 24 at most ((x + 50) / 100) * 50 * (x^2 - 5x + 8) experience. Maximum percentage = that / total experience: level 200 3.7685% (total 129,389,800), level 2000 3.0765% (total 132,933,899,800). Promotion -30%, each blessing -8%: MeL * (1 - blessings * 8% - 30%). Item loss: equipment 10 / 7 / 4.5 / 2.5 / 1 / 0%, containers 100 / 70 / 45 / 25 / 10 / 0% for 0-5 blessings. Retro Hardcore PvP (+16%, blessings 6.4%) and unfair fights are not modelled."
+        },
+        {
+          "url": "https://tibia.fandom.com/wiki/Blessings",
+          "kind": "wiki",
+          "read": "2026-11-27",
+          "note": "Each of the 7 available blessings reduces the experience and skill loss by 8% of the base death penalty, promotion by 30%, at most 86%. At level 24, 74% of the experience from level 23 to 24 is lost; one whole level at level 50; 1.5 levels at 100, 2 at 150, 2.3 at 180, 2.5 at 200. Summary table: reduction 8/16/24/32/40/48/56%, with promotion 38/46/54/62/70/78/86%; equipment loss 10/7/4.5/2.5/1% and container loss 100/70/45/25/10% for 0-4 blessings, safe from 5 (except red or black skull). Twist of Fate is not one of the 7."
+        },
+        {
+          "url": "https://tibia.fandom.com/wiki/Experience_Table",
+          "kind": "wiki",
+          "read": "2026-11-22",
+          "note": "Total experience by level, 50/3 (L^3 - 6L^2 + 17L - 12): level 200 129,389,800, level 2000 132,933,899,800; used for the share of experience and the experience of one level."
+        }
+      ],
+      "tibiaVersion": "current as of 2026-11-27",
+      "checkedOn": "2026-11-27",
+      "tests": [
+        {
+          "in": {
+            "level": 200,
+            "promoted": "no",
+            "blessings": "0"
+          },
+          "out": {
+            "loss": 4876000,
+            "levels": 2.5,
+            "share": 3.7685,
+            "reduction": 0,
+            "saved": 0,
+            "equipment": 10,
+            "container": 100
+          },
+          "from": "wiki",
+          "cites": [
+            "share",
+            "levels",
+            "equipment",
+            "container"
+          ]
+        },
+        {
+          "in": {
+            "level": 2000,
+            "promoted": "no",
+            "blessings": "0"
+          },
+          "out": {
+            "loss": 4089758200,
+            "levels": 20.5,
+            "share": 3.0765,
+            "reduction": 0,
+            "saved": 0,
+            "equipment": 10,
+            "container": 100
+          },
+          "from": "wiki",
+          "cites": [
+            "share"
+          ]
+        },
+        {
+          "in": {
+            "level": 24,
+            "promoted": "no",
+            "blessings": "0"
+          },
+          "out": {
+            "loss": 17168,
+            "levels": 0.74,
+            "share": 9.5697,
+            "reduction": 0,
+            "saved": 0,
+            "equipment": 10,
+            "container": 100
+          },
+          "from": "wiki",
+          "cites": [
+            "levels"
+          ]
+        },
+        {
+          "in": {
+            "level": 50,
+            "promoted": "no",
+            "blessings": "0"
+          },
+          "out": {
+            "loss": 112900,
+            "levels": 1,
+            "share": 6.1116,
+            "reduction": 0,
+            "saved": 0,
+            "equipment": 10,
+            "container": 100
+          },
+          "from": "wiki",
+          "cites": [
+            "levels"
+          ]
+        },
+        {
+          "in": {
+            "level": 100,
+            "promoted": "no",
+            "blessings": "0"
+          },
+          "out": {
+            "loss": 713100,
+            "levels": 1.5,
+            "share": 4.5435,
+            "reduction": 0,
+            "saved": 0,
+            "equipment": 10,
+            "container": 100
+          },
+          "from": "wiki",
+          "cites": [
+            "levels"
+          ]
+        },
+        {
+          "in": {
+            "level": 150,
+            "promoted": "no",
+            "blessings": "0"
+          },
+          "out": {
+            "loss": 2175800,
+            "levels": 2,
+            "share": 4.0261,
+            "reduction": 0,
+            "saved": 0,
+            "equipment": 10,
+            "container": 100
+          },
+          "from": "wiki",
+          "cites": [
+            "levels"
+          ]
+        },
+        {
+          "in": {
+            "level": 180,
+            "promoted": "no",
+            "blessings": "0"
+          },
+          "out": {
+            "loss": 3623420,
+            "levels": 2.3,
+            "share": 3.8543,
+            "reduction": 0,
+            "saved": 0,
+            "equipment": 10,
+            "container": 100
+          },
+          "from": "wiki",
+          "cites": [
+            "levels"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "no",
+            "blessings": "1"
+          },
+          "out": {
+            "loss": 4485920,
+            "levels": 2.3,
+            "share": 3.467,
+            "reduction": 8,
+            "saved": 390080,
+            "equipment": 7,
+            "container": 70
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction",
+            "equipment",
+            "container"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "yes",
+            "blessings": "1"
+          },
+          "out": {
+            "loss": 3023120,
+            "levels": 1.55,
+            "share": 2.3364,
+            "reduction": 38,
+            "saved": 1852880,
+            "equipment": 7,
+            "container": 70
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "no",
+            "blessings": "2"
+          },
+          "out": {
+            "loss": 4095840,
+            "levels": 2.1,
+            "share": 3.1655,
+            "reduction": 16,
+            "saved": 780160,
+            "equipment": 4.5,
+            "container": 45
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction",
+            "equipment",
+            "container"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "yes",
+            "blessings": "2"
+          },
+          "out": {
+            "loss": 2633040,
+            "levels": 1.35,
+            "share": 2.035,
+            "reduction": 46,
+            "saved": 2242960,
+            "equipment": 4.5,
+            "container": 45
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "no",
+            "blessings": "3"
+          },
+          "out": {
+            "loss": 3705760,
+            "levels": 1.9,
+            "share": 2.864,
+            "reduction": 24,
+            "saved": 1170240,
+            "equipment": 2.5,
+            "container": 25
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction",
+            "equipment",
+            "container"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "yes",
+            "blessings": "3"
+          },
+          "out": {
+            "loss": 2242960,
+            "levels": 1.15,
+            "share": 1.7335,
+            "reduction": 54,
+            "saved": 2633040,
+            "equipment": 2.5,
+            "container": 25
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "no",
+            "blessings": "4"
+          },
+          "out": {
+            "loss": 3315680,
+            "levels": 1.7,
+            "share": 2.5626,
+            "reduction": 32,
+            "saved": 1560320,
+            "equipment": 1,
+            "container": 10
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction",
+            "equipment",
+            "container"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "yes",
+            "blessings": "4"
+          },
+          "out": {
+            "loss": 1852880,
+            "levels": 0.95,
+            "share": 1.432,
+            "reduction": 62,
+            "saved": 3023120,
+            "equipment": 1,
+            "container": 10
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "no",
+            "blessings": "5"
+          },
+          "out": {
+            "loss": 2925600,
+            "levels": 1.5,
+            "share": 2.2611,
+            "reduction": 40,
+            "saved": 1950400,
+            "equipment": 0,
+            "container": 0
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction",
+            "equipment",
+            "container"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "yes",
+            "blessings": "5"
+          },
+          "out": {
+            "loss": 1462800,
+            "levels": 0.75,
+            "share": 1.1305,
+            "reduction": 70,
+            "saved": 3413200,
+            "equipment": 0,
+            "container": 0
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "no",
+            "blessings": "6"
+          },
+          "out": {
+            "loss": 2535520,
+            "levels": 1.3,
+            "share": 1.9596,
+            "reduction": 48,
+            "saved": 2340480,
+            "equipment": 0,
+            "container": 0
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "yes",
+            "blessings": "6"
+          },
+          "out": {
+            "loss": 1072720,
+            "levels": 0.55,
+            "share": 0.8291,
+            "reduction": 78,
+            "saved": 3803280,
+            "equipment": 0,
+            "container": 0
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "no",
+            "blessings": "7"
+          },
+          "out": {
+            "loss": 2145440,
+            "levels": 1.1,
+            "share": 1.6581,
+            "reduction": 56,
+            "saved": 2730560,
+            "equipment": 0,
+            "container": 0
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "yes",
+            "blessings": "7"
+          },
+          "out": {
+            "loss": 682640,
+            "levels": 0.35,
+            "share": 0.5276,
+            "reduction": 86,
+            "saved": 4193360,
+            "equipment": 0,
+            "container": 0
+          },
+          "from": "wiki",
+          "cites": [
+            "reduction"
+          ]
+        },
+        {
+          "in": {
+            "level": 200,
+            "promoted": "yes",
+            "blessings": "0"
+          },
+          "out": {
+            "loss": 3413200,
+            "levels": 1.75,
+            "share": 2.6379,
+            "reduction": 30,
+            "saved": 1462800,
+            "equipment": 10,
+            "container": 100
+          },
+          "from": "computed"
+        },
+        {
+          "in": {
+            "level": 8,
+            "promoted": "no",
+            "blessings": "0"
+          },
+          "out": {
+            "loss": 420,
+            "levels": 0.26,
+            "share": 10,
+            "reduction": 0,
+            "saved": 0,
+            "equipment": 10,
+            "container": 100
+          },
+          "from": "computed"
+        },
+        {
+          "in": {
+            "level": 23,
+            "promoted": "yes",
+            "blessings": "5"
+          },
+          "out": {
+            "loss": 4686,
+            "levels": 0.22,
+            "share": 3,
+            "reduction": 70,
+            "saved": 10934,
+            "equipment": 0,
+            "container": 0
+          },
+          "from": "computed"
+        },
+        {
+          "in": {
+            "level": 20000,
+            "promoted": "yes",
+            "blessings": "7"
+          },
+          "out": {
+            "loss": 561259661228,
+            "levels": 28.07,
+            "share": 0.4211,
+            "reduction": 86,
+            "saved": 3447737918972,
+            "equipment": 0,
+            "container": 0
+          },
+          "from": "computed"
+        }
+      ]
+    },
+    {
       "id": "lootSplit",
       "calc": "loot",
       "rule": "calc.loot.rule.lootSplit",

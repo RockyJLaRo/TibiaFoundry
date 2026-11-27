@@ -60,7 +60,8 @@
       "calc.loot.col.loot",
       "calc.loot.col.supplies",
       "calc.loot.col.balance",
-      "calc.loot.add.balance"
+      "calc.loot.add.balance",
+      "calc.unit.percent"
     ],
     "programNames": "Names of the program's pages, tabs and tools are written as {app:Key}: the build inserts the program's own translation (src/TibiaFoundry.Core/Localization/Resources/Strings.<code>.xaml), so the site uses the same words as the screenshots. Where grammar needs another form, a translation may write the name itself."
   },
@@ -908,6 +909,10 @@
     "calc-loot": {
       "title": "Podział łupu w Tibii",
       "description": "Wklej tekst z Party Hunt Analysera w Tibii i otrzymaj najmniej przelewów bankowych, po których każdy gracz ma taki sam zysk – co do sztuki złota, liczone w twojej przeglądarce."
+    },
+    "calc-death": {
+      "title": "Kalkulator strat po śmierci w Tibii",
+      "description": "Ile doświadczenia, poziomów i skilli traci postać w Tibii po śmierci i jaka jest szansa utraty przedmiotów, z blessingami i promocją – ze wzorem i źródłami."
     }
   },
   "credits": {
@@ -1258,7 +1263,8 @@
       "failed": "Nie udało się obliczyć wyniku. Sprawdź wpisane wartości."
     },
     "unit": {
-      "hoursMinutes": "{h} godz. {m} min"
+      "hoursMinutes": "{h} godz. {m} min",
+      "percent": "{value}%"
     },
     "how": {
       "title": "Jak to jest liczone",
@@ -1358,6 +1364,36 @@
       },
       "rule": {
         "characterStats": "Od poziomu 1 każda postać ma 150 punktów życia, 55 many i 600 oz udźwigu, a do poziomu 8 zyskuje na poziom 5 punktów życia, 5 many i 10 oz, czyli 185 / 90 / 670 na poziomie 8. Każdy poziom po ósmym dodaje przyrost profesji (życie / mana / udźwig): bez profesji 5 / 5 / 10, Knight 15 / 5 / 25, Paladin 10 / 15 / 20, Sorcerer i Druid 5 / 30 / 10, Monk 10 / 10 / 25. Zakładamy, że profesję wybrano na poziomie 8. Przykład, Knight na poziomie 100: życie 185 + 15 × 92 = 1565, mana 90 + 5 × 92 = 550, udźwig 670 + 25 × 92 = 2970."
+      }
+    },
+    "death": {
+      "title": "Strata po śmierci",
+      "card": "Utracone doświadczenie, poziomy i skille po śmierci oraz szansa utraty przedmiotów, z blessingami i promocją.",
+      "lead": "Ile kosztuje śmierć na Twoim poziomie: doświadczenie, poziomy, skille i szansa utraty przedmiotów, z blessingami i promocją oraz bez nich.",
+      "level": "Twój poziom",
+      "hint": "Poziomy od 8 do 20 000 (postacie na kontynencie).",
+      "promoted": "Promocja",
+      "promotedYes": "Z promocją",
+      "promotedNo": "Bez promocji",
+      "blessings": "Blessingi",
+      "blessingsNone": "Brak",
+      "blessingsRegular": "5 (wszystkie zwykłe blessingi)",
+      "blessingsAll": "7 (wszystkie blessingi)",
+      "blessingsHint": "Liczą się 5 zwykłych i 2 enhanced blessingi. Twist of Fate nie: chroni tylko Twoje pozostałe blessingi w PvP.",
+      "loss": "Utracone doświadczenie",
+      "levels": "Utracone poziomy, liczone doświadczeniem Twojego obecnego poziomu",
+      "share": "Utracona część doświadczenia, skilli i magic levelu",
+      "reduction": "Zmniejszenie straty przez blessingi i promocję",
+      "saved": "Doświadczenie zaoszczędzone dzięki blessingom i promocji",
+      "equipment": "Szansa utraty każdego założonego przedmiotu",
+      "container": "Szansa utraty plecaka z całą zawartością",
+      "note": "Dla zwykłych światów, nie dla Retro Hardcore PvP. Z czerwoną lub czarną skull tracisz ekwipunek mimo blessingów. Amulet of Loss chroni ekwipunek, ale tracisz go razem z blessingami. Doświadczenie jest zaokrąglone w dół do pełnych punktów; TibiaWiki nie podaje, jak zaokrągla gra.",
+      "pricesLink": "Ile kosztują blessingi na Twoim poziomie",
+      "error": {
+        "level": "Wpisz poziom od 8 do 20 000."
+      },
+      "rule": {
+        "deathLoss": "Poziomy od 8 do 23 tracą 10% całego doświadczenia, skilli i magic levelu. Od poziomu 24 pełna strata wynosi ((poziom + 50) / 100) × 50 × (poziom² − 5 × poziom + 8) doświadczenia i taką samą część skilli i magic levelu. Promocja odejmuje 30% pełnej straty, a każdy z 7 blessingów 8% (wszystkie 7 z promocją: 86%). Twist of Fate jej nie zmniejsza. Szansa utraty każdego założonego przedmiotu: 10% bez blessingów; 7%, 4,5%, 2,5% i 1% z 1 do 4; brak od 5. Plecak: 100%, 70%, 45%, 25%, 10%; brak od 5. Przykład, poziom 200 bez blessingów i promocji: 4 876 000 doświadczenia, 3,7685% całości, 2,5 poziomu; z promocją i wszystkimi 7 blessingami: 682 640."
       }
     },
     "loot": {

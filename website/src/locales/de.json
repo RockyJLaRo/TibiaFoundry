@@ -74,7 +74,9 @@
       "calc.loot.col.balance",
       "calc.loot.leader",
       "calc.loot.add.name",
-      "calc.loot.add.balance"
+      "calc.loot.add.balance",
+      "calc.death.blessings",
+      "calc.death.promoted"
     ],
     "programNames": "Names of the program's pages, tabs and tools are written as {app:Key}: the build inserts the program's own translation (src/TibiaFoundry.Core/Localization/Resources/Strings.<code>.xaml), so the site uses the same words as the screenshots. Where grammar needs another form, a translation may write the name itself."
   },
@@ -918,6 +920,10 @@
     "calc-loot": {
       "title": "Tibia Loot-Aufteilung",
       "description": "Den Text von Tibias Party Hunt Analyser einfügen und die wenigsten Banküberweisungen erhalten, mit denen alle Spieler gleich viel Gewinn haben – genau auf die Goldmünze, berechnet in deinem Browser."
+    },
+    "calc-death": {
+      "title": "Tibia-Todesverlust-Rechner",
+      "description": "Wie viel Erfahrung, wie viele Level und wie viel Skill ein Tibia-Charakter beim Tod verliert und wie wahrscheinlich Item-Verlust ist, mit Blessings und Promotion – mit Formel und Quellen."
     }
   },
   "credits": {
@@ -1268,7 +1274,8 @@
       "failed": "Dieses Ergebnis lässt sich nicht berechnen. Prüf deine Werte."
     },
     "unit": {
-      "hoursMinutes": "{h} Std. {m} Min."
+      "hoursMinutes": "{h} Std. {m} Min.",
+      "percent": "{value} %"
     },
     "how": {
       "title": "So wird gerechnet",
@@ -1368,6 +1375,36 @@
       },
       "rule": {
         "characterStats": "Ab Level 1 hat jeder Charakter 150 Trefferpunkte, 55 Mana und 600 oz Tragkraft und gewinnt bis Level 8 pro Level 5 Trefferpunkte, 5 Mana und 10 oz, also 185 / 90 / 670 auf Level 8. Jedes Level nach Level 8 bringt den Gewinn der Berufung (Trefferpunkte / Mana / Tragkraft): ohne Berufung 5 / 5 / 10, Ritter 15 / 5 / 25, Paladin 10 / 15 / 20, Zauberer und Druide 5 / 30 / 10, Mönch 10 / 10 / 25. Vorausgesetzt ist, dass die Berufung auf Level 8 gewählt wurde. Beispiel, Ritter auf Level 100: Trefferpunkte 185 + 15 × 92 = 1.565, Mana 90 + 5 × 92 = 550, Tragkraft 670 + 25 × 92 = 2.970."
+      }
+    },
+    "death": {
+      "title": "Todesverlust",
+      "card": "Verlorene Erfahrung, Level und Skills beim Tod und die Chance, Items zu verlieren, mit Blessings und Promotion.",
+      "lead": "Was ein Tod auf deinem Level kostet: Erfahrung, Level, Skills und die Chance, deine Items zu verlieren, mit und ohne Blessings und Promotion.",
+      "level": "Dein Level",
+      "hint": "Level 8 bis 20.000 (Charaktere auf dem Festland).",
+      "promoted": "Promotion",
+      "promotedYes": "Mit Promotion",
+      "promotedNo": "Ohne Promotion",
+      "blessings": "Blessings",
+      "blessingsNone": "Keine",
+      "blessingsRegular": "5 (alle normalen Blessings)",
+      "blessingsAll": "7 (alle Blessings)",
+      "blessingsHint": "Es zählen die 5 normalen und die 2 Enhanced Blessings. Twist of Fate nicht: Sie schützt im PvP nur deine anderen Blessings.",
+      "loss": "Verlorene Erfahrung",
+      "levels": "Verlorene Level, gemessen an der Erfahrung deines aktuellen Levels",
+      "share": "Verlorener Anteil an Erfahrung, Skills und Magic Level",
+      "reduction": "Verringerung durch Blessings und Promotion",
+      "saved": "Durch Blessings und Promotion gesparte Erfahrung",
+      "equipment": "Chance, jedes angelegte Item zu verlieren",
+      "container": "Chance, deinen Rucksack samt Inhalt zu verlieren",
+      "note": "Für normale Spielwelten, nicht für Retro Hardcore PvP. Mit rotem oder schwarzem Skull verlierst du deine Ausrüstung trotz Blessings. Ein Amulet of Loss schützt deine Ausrüstung, aber du verlierst es und deine Blessings. Die Erfahrung ist auf ganze Punkte abgerundet; TibiaWiki sagt nicht, wie das Spiel rundet.",
+      "pricesLink": "Was Blessings auf deinem Level kosten",
+      "error": {
+        "level": "Gib ein Level von 8 bis 20.000 ein."
+      },
+      "rule": {
+        "deathLoss": "Level 8 bis 23 verlieren 10 % ihrer gesamten Erfahrung, Skills und Magic Level. Ab Level 24 beträgt der volle Verlust ((Level + 50) / 100) × 50 × (Level² − 5 × Level + 8) Erfahrung und derselbe Anteil an Skills und Magic Level. Promotion zieht 30 % vom vollen Verlust ab, jede der 7 Blessings 8 % (alle 7 mit Promotion: 86 %). Twist of Fate verringert ihn nicht. Chance, jedes angelegte Item zu verlieren: 10 % ohne Blessings; 7 %, 4,5 %, 2,5 % und 1 % mit 1 bis 4; keine ab 5. Rucksack: 100 %, 70 %, 45 %, 25 %, 10 %; keine ab 5. Beispiel, Level 200 ohne Blessings und Promotion: 4.876.000 Erfahrung, 3,7685 % der gesamten, 2,5 Level; mit Promotion und allen 7 Blessings: 682.640."
       }
     },
     "loot": {

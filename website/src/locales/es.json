@@ -64,7 +64,8 @@
       "calc.loot.col.loot",
       "calc.loot.col.supplies",
       "calc.loot.col.balance",
-      "calc.loot.add.balance"
+      "calc.loot.add.balance",
+      "calc.death.blessings"
     ],
     "programNames": "Names of the program's pages, tabs and tools are written as {app:Key}: the build inserts the program's own translation (src/TibiaFoundry.Core/Localization/Resources/Strings.<code>.xaml), so the site uses the same words as the screenshots. Where grammar needs another form, a translation may write the name itself."
   },
@@ -908,6 +909,10 @@
     "calc-loot": {
       "title": "Reparto de botín de Tibia",
       "description": "Pega el texto del Party Hunt Analyser de Tibia y obtén las menos transferencias bancarias posibles para que todos los jugadores tengan la misma ganancia – exacto a la moneda de oro, calculado en tu navegador."
+    },
+    "calc-death": {
+      "title": "Calculadora de pérdida por muerte de Tibia",
+      "description": "Cuánta experiencia, cuántos niveles y cuánto skill pierde un personaje de Tibia al morir y la probabilidad de perder objetos, con blessings y promoción, con fórmula y fuentes."
     }
   },
   "credits": {
@@ -1258,7 +1263,8 @@
       "failed": "No se pudo calcular este resultado. Revisa tus valores."
     },
     "unit": {
-      "hoursMinutes": "{h} h {m} min"
+      "hoursMinutes": "{h} h {m} min",
+      "percent": "{value} %"
     },
     "how": {
       "title": "Cómo se calcula",
@@ -1358,6 +1364,36 @@
       },
       "rule": {
         "characterStats": "Desde el nivel 1 todo personaje tiene 150 puntos de vida, 55 de maná y 600 oz de capacidad, y gana 5 puntos de vida, 5 de maná y 10 oz por nivel hasta el nivel 8, es decir, 185 / 90 / 670 en el nivel 8. Cada nivel después del 8 suma la ganancia de la vocación (vida / maná / capacidad): sin vocación 5 / 5 / 10, Knight 15 / 5 / 25, Paladin 10 / 15 / 20, Sorcerer y Druid 5 / 30 / 10, Monk 10 / 10 / 25. Se supone que la vocación se eligió en el nivel 8. Ejemplo, Knight en el nivel 100: vida 185 + 15 × 92 = 1565, maná 90 + 5 × 92 = 550, capacidad 670 + 25 × 92 = 2970."
+      }
+    },
+    "death": {
+      "title": "Pérdida por muerte",
+      "card": "Experiencia, niveles y skills que pierdes al morir y la probabilidad de perder objetos, con blessings y promoción.",
+      "lead": "Lo que cuesta morir a tu nivel: experiencia, niveles, skills y la probabilidad de perder tus objetos, con y sin blessings y promoción.",
+      "level": "Tu nivel",
+      "hint": "Niveles del 8 al 20 000 (personajes del continente).",
+      "promoted": "Promoción",
+      "promotedYes": "Con promoción",
+      "promotedNo": "Sin promoción",
+      "blessings": "Blessings",
+      "blessingsNone": "Ninguna",
+      "blessingsRegular": "5 (todas las blessings normales)",
+      "blessingsAll": "7 (todas las blessings)",
+      "blessingsHint": "Cuentan las 5 blessings normales y las 2 enhanced. La Twist of Fate no: solo protege tus otras blessings en PvP.",
+      "loss": "Experiencia perdida",
+      "levels": "Niveles perdidos, medidos con la experiencia de tu nivel actual",
+      "share": "Parte perdida de tu experiencia, skills y magic level",
+      "reduction": "Reducción por blessings y promoción",
+      "saved": "Experiencia que te ahorran las blessings y la promoción",
+      "equipment": "Probabilidad de perder cada objeto equipado",
+      "container": "Probabilidad de perder tu mochila con todo su contenido",
+      "note": "Para mundos normales, no para Retro Hardcore PvP. Con skull roja o negra pierdes tu equipo aunque tengas blessings. Un Amulet of Loss protege tu equipo, pero lo pierdes junto con tus blessings. La experiencia se redondea hacia abajo a puntos enteros; TibiaWiki no dice cómo redondea el juego.",
+      "pricesLink": "Cuánto cuestan las blessings a tu nivel",
+      "error": {
+        "level": "Escribe un nivel del 8 al 20 000."
+      },
+      "rule": {
+        "deathLoss": "Los niveles del 8 al 23 pierden el 10 % de su experiencia total, skills y magic level. Desde el nivel 24 la pérdida completa es ((nivel + 50) / 100) × 50 × (nivel² − 5 × nivel + 8) de experiencia, y la misma parte de skills y magic level. La promoción quita el 30 % de la pérdida completa y cada una de las 7 blessings el 8 % (las 7 con promoción: 86 %). La Twist of Fate no la reduce. Probabilidad de perder cada objeto equipado: 10 % sin blessings; 7 %, 4,5 %, 2,5 % y 1 % con 1 a 4; ninguna desde 5. Mochila: 100 %, 70 %, 45 %, 25 %, 10 %; ninguna desde 5. Ejemplo, nivel 200 sin blessings ni promoción: 4 876 000 de experiencia, el 3,7685 % del total, 2,5 niveles; con promoción y las 7 blessings: 682 640."
       }
     },
     "loot": {

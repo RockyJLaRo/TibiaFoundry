@@ -845,6 +845,10 @@
     "calc-loot": {
       "title": "Tibia Loot Splitter",
       "description": "Paste Tibia's Party Hunt Analyser text and get the fewest bank transfers that give every player the same profit – exact to the gold coin, calculated in your browser."
+    },
+    "calc-death": {
+      "title": "Tibia Death Loss Calculator",
+      "description": "How much experience, how many levels and how much skill a Tibia character loses on death, and the chance to lose items, with blessings and promotion – with formula and sources."
     }
   },
   "credits": {
@@ -1195,7 +1199,8 @@
       "failed": "This result cannot be calculated. Check your values."
     },
     "unit": {
-      "hoursMinutes": "{h} h {m} min"
+      "hoursMinutes": "{h} h {m} min",
+      "percent": "{value}%"
     },
     "how": {
       "title": "How This Is Calculated",
@@ -1295,6 +1300,36 @@
       },
       "rule": {
         "characterStats": "From level 1 every character has 150 hit points, 55 mana and 600 oz of capacity and gains 5 hit points, 5 mana and 10 oz per level up to level 8, so 185 / 90 / 670 at level 8. Each level after 8 adds the vocation's gain (hit points / mana / capacity): no vocation 5 / 5 / 10, knight 15 / 5 / 25, paladin 10 / 15 / 20, sorcerer and druid 5 / 30 / 10, monk 10 / 10 / 25. This assumes the vocation was chosen at level 8. Example, knight at level 100: hit points 185 + 15 × 92 = 1,565, mana 90 + 5 × 92 = 550, capacity 670 + 25 × 92 = 2,970."
+      }
+    },
+    "death": {
+      "title": "Death Loss",
+      "card": "Experience, levels and skills lost when you die, and your chance to lose items, with blessings and promotion.",
+      "lead": "What dying costs at your level: experience, levels, skills and the chance of losing your items, with and without blessings and promotion.",
+      "level": "Your level",
+      "hint": "Levels 8 to 20,000 (characters on the mainland).",
+      "promoted": "Promotion",
+      "promotedYes": "Promoted",
+      "promotedNo": "Not promoted",
+      "blessings": "Blessings",
+      "blessingsNone": "None",
+      "blessingsRegular": "5 (all regular blessings)",
+      "blessingsAll": "7 (all blessings)",
+      "blessingsHint": "The 5 regular and 2 enhanced blessings count. Twist of Fate does not: it only protects your other blessings in PvP.",
+      "loss": "Experience lost",
+      "levels": "Levels lost, counted in your current level's experience",
+      "share": "Share of your experience, skills and magic level lost",
+      "reduction": "Loss reduction by blessings and promotion",
+      "saved": "Experience saved by blessings and promotion",
+      "equipment": "Chance to lose each equipped item",
+      "container": "Chance to lose your backpack and everything in it",
+      "note": "For regular game worlds, not Retro Hardcore PvP. With a red or black skull you lose your equipment whatever your blessings. An Amulet of Loss keeps your equipment, but you lose it and your blessings. Experience is rounded down to whole points; TibiaWiki does not say how the game rounds.",
+      "pricesLink": "What blessings cost at your level",
+      "error": {
+        "level": "Enter a level from 8 to 20,000."
+      },
+      "rule": {
+        "deathLoss": "Levels 8 to 23 lose 10% of their total experience, skills and magic level. From level 24 the full loss is ((level + 50) / 100) × 50 × (level² − 5 × level + 8) experience, and the same share of skills and magic level. Promotion takes 30% off the full loss and each of the 7 blessings 8% (all 7 with promotion: 86%). Twist of Fate does not reduce it. Chance to lose each equipped item: 10% without blessings; 7%, 4.5%, 2.5% and 1% with 1 to 4; none from 5. Backpack: 100%, 70%, 45%, 25%, 10%; none from 5. Example, level 200 without blessings or promotion: 4,876,000 experience, 3.7685% of the total, 2.5 levels; promoted with all 7 blessings: 682,640."
       }
     },
     "loot": {

@@ -999,10 +999,10 @@ CALC_STATE = """() => { window.__calcState = (form) => ({
 
 
 def shown_number(lang, n):
-    s = f"{n:,}"
+    whole, _, frac = f"{n:,}".partition(".")
     if lang in ("pl", "es") and abs(n) < 10000:
-        s = str(n)
-    return s.replace(",", CALC_GROUP[lang])
+        whole = whole.replace(",", "")
+    return whole.replace(",", CALC_GROUP[lang]) + ((("." if lang == "en" else ",") + frac) if frac else "")
 
 
 def calc_args(spec):
@@ -1200,6 +1200,23 @@ def calculators(c, browser, base):
                 c.ok(st["outs"]["regularEach"]["value"] == "1511000" and not st["errors"].get("level"), f"{where}: level 20,000 gives {st['outs']['regularEach']}")
                 for text in ("0", "20001", "7.5", "abc", ""):
                     st = calc_fill(page, dict(level=text))
+                    c.ok(st["errors"].get("level") and all(not o["value"] for o in st["outs"].values()), f"{where}: level={text!r} must be refused with an inline error")
+            if p["id"] == "calc-death":
+                # Default level 200, promoted, all 7 blessings: 682,640 (not 682,639 from floating point), 86%, items safe.
+                st = calc_fill(page, dict(defaults))
+                want = {"loss": "682640", "levels": "0.35", "share": "0.5276", "reduction": "86", "saved": "4193360", "equipment": "0", "container": "0"}
+                c.ok({k: st["outs"][k]["value"] for k in want} == want, f"{where}: level 200 promoted with 7 blessings gives {st['outs']}")
+                pct = page.evaluate("(v) => TF.t('calc.unit.percent', {value: v})", "0.5276" if code == "en" else "0,5276")
+                c.ok(st["outs"]["share"]["text"] == pct, f"{where}: share shown as {st['outs']['share']['text']!r}, expected {pct!r}")
+                opts = page.evaluate("() => [...document.querySelectorAll('form[data-calc] select[name=blessings] option')].map(o => [o.value, o.textContent.trim()])")
+                c.ok([v for v, _ in opts] == [str(n) for n in range(8)] and all(t for _, t in opts), f"{where}: blessing options {opts}")
+                c.ok(page.locator("form[data-calc] .calc-note a[href*='blessings']").count() == 1, f"{where}: the note must link to the Blessings calculator")
+                st = calc_fill(page, dict(defaults, level="23", promoted="no", blessings="0"))
+                c.ok(st["outs"]["loss"]["value"] == "15620" and st["outs"]["share"]["value"] == "10", f"{where}: level 23 loses 10%: {st['outs']}")
+                st = calc_fill(page, dict(defaults, level="20000"))
+                c.ok(st["outs"]["loss"]["value"] == "561259661228" and not st["errors"].get("level"), f"{where}: level 20,000 gives {st['outs']['loss']}")
+                for text in ("7", "0", "20001", "7.5", "abc", ""):
+                    st = calc_fill(page, dict(defaults, level=text))
                     c.ok(st["errors"].get("level") and all(not o["value"] for o in st["outs"].values()), f"{where}: level={text!r} must be refused with an inline error")
             if p["id"] == "calc-stats":
                 # Default level 100 knight; the vocation <select> lists the six vocations with the page language's labels.

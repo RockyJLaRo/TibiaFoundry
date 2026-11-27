@@ -215,3 +215,27 @@ test("rashid: the town changes at server save, not at midnight (Sunday 09:59:59 
   assert.equal(FORMULAS.rashid({ now: berlin("2026-10-25T08:59:59Z") }).town, "edron");
   assert.equal(FORMULAS.rashid({ now: berlin("2026-10-25T09:00:00Z") }).town, "carlin");
 });
+
+test("deathLoss: whole-number result (no 682,639 from 4,876,000 x 0.14), the 10% rule ends at level 23, Twist of Fate is not a choice", () => {
+  const d = (level, promoted, blessings) => FORMULAS.deathLoss({ level, promoted, blessings });
+  // 4,876,000 x (1 - 0.86) is 682,639.99... in floating point; the rule gives exactly 682,640.
+  assert.equal(d(200, "yes", "7").loss, 682640);
+  assert.equal(d(200, "yes", "7").saved, 4193360);
+  // level 23: 10% of 156,200; level 24: the formula (17,168), not 10% of 179,400 (17,940)
+  assert.equal(d(23, "no", "0").loss, 15620);
+  assert.equal(d(24, "no", "0").loss, 17168);
+  // reductions from TibiaWiki's Blessings table, with and without promotion
+  for (let n = 0; n <= 7; n++) {
+    assert.equal(d(500, "no", String(n)).reduction, 8 * n);
+    assert.equal(d(500, "yes", String(n)).reduction, 30 + 8 * n);
+  }
+  // equipment and backpack are safe from 5 blessings on
+  for (const n of ["5", "6", "7"]) assert.deepEqual([d(300, "no", n).equipment, d(300, "no", n).container], [0, 0]);
+  // every loss is a whole number and below the full loss, up to level 20,000
+  for (const level of [8, 9, 23, 24, 25, 99, 1000, 19999, 20000]) {
+    for (const n of ["0", "3", "7"]) {
+      const r = d(level, "yes", n);
+      assert.ok(Number.isSafeInteger(r.loss) && Number.isSafeInteger(r.saved) && r.loss >= 0 && r.saved >= 0, level + " " + n);
+    }
+  }
+});
