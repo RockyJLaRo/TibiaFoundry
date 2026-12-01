@@ -168,6 +168,18 @@
         cap: 600 + 10 * early + g[2] * late
       };
     },
+    // Capacity with each Featherweight imbuement (TibiaWiki's Imbuing, Featherweight and Capacity pages): a backpack imbued with
+    // Basic / Intricate / Powerful Featherweight raises capacity by 3% / 8% / 15% while it is equipped. The percentage is applied to
+    // the character's base capacity from level and vocation (characterStats, above); TibiaWiki does not say how the game rounds,
+    // so the exact value is shown. Computed in whole hundredths of an ounce (base x percent is an integer), so the decimals are exact.
+    featherweight: function (i) {
+      var base = FORMULAS.characterStats(i).cap, out = { base: base };
+      [["basic", 3], ["intricate", 8], ["powerful", 15]].forEach(function (t) {
+        out[t[0]] = (base * t[1]) / 100;
+        out[t[0] + "Total"] = (base * (100 + t[1])) / 100;
+      });
+      return out;
+    },
     // What a death costs on a regular (not Retro Hardcore PvP) world, from TibiaWiki's Death and Blessings pages. The full
     // loss is 10% of the total experience up to level 23 and ((L + 50) / 100) x 50 x (L^2 - 5L + 8) from level 24; skills and
     // magic level lose the same share of their progress. Promotion takes 30 points off and each of the 7 blessings 8

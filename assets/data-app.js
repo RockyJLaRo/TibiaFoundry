@@ -419,11 +419,20 @@
     return ctx.load("character", [name], function (r) {
       var all = r.data.character, c = all.character;
       ctx.title(c.name);
-      var head = h("div", { class: "view-head" },
+      // Online status: the character's own line in the account's character list (absent when the account hides it).
+      var self = (all.other_characters || []).filter(function (o) { return o.name === c.name; })[0];
+      var head = h("div", { class: "view-head profile-head" },
         h("div", null, h("h2", { class: "view-title", text: c.name }),
-          h("p", { class: "subtitle" }, t("js.levelVocation", { level: num(c.level), vocation: c.vocation }), " · ", link("world/" + c.world, c.world))),
+          h("p", { class: "subtitle" }, t("js.levelVocation", { level: num(c.level), vocation: c.vocation }), " · ", link("world/" + c.world, c.world),
+            self ? h("span", null, " ", statusBadge(self.status === "online")) : null)),
         h("div", { class: "head-actions" }, copyButton(c.name, t("js.copyName")),
           copyButton(characterWiki(all), t("js.copyWiki")), ext(tibiaUrl(r.data, tibiaCharacter(c.name)), t("js.openTibia"), "btn btn-small")));
+      var acc0 = all.account_information || {};
+      var stats = h("dl", { class: "stat-tiles" }, [
+        [t("js.level"), num(c.level)], [t("js.achievementPoints"), num(c.achievement_points)],
+        [t("js.lastLogin"), c.last_login ? fmtDate(c.last_login, true) : null], [t("js.accountStatus"), c.account_status],
+        [t("js.created"), acc0.created ? fmtDate(acc0.created) : null], [t("js.guild"), c.guild && c.guild.name ? c.guild.name : null],
+      ].filter(function (x) { return x[1] != null && x[1] !== ""; }).map(function (x) { return h("div", { class: "stat-tile" }, h("dt", { text: x[0] }), h("dd", { text: x[1] })); }));
       var info = dl([
         [t("js.name"), c.name], [t("js.formerNames"), (c.former_names || []).join(", ")], [t("js.title"), c.title],
         [t("js.sexLabel"), c.sex ? t("js.sex." + c.sex) : null], [t("js.vocation"), c.vocation], [t("js.level"), num(c.level)],
@@ -438,7 +447,19 @@
         [t("js.accountStatus"), c.account_status], [t("js.unlockedTitles"), c.unlocked_titles ? num(c.unlocked_titles) : null],
         [t("js.traded"), c.traded ? t("js.yes") : null], [t("js.deletionDate"), c.deletion_date ? fmtDate(c.deletion_date, true) : null]
       ]);
-      var parts = [head, h("div", { class: "now-label", text: t("js.currentInfo") }), info];
+      // Recorded history from Tibia Foundry's tracker (only once the tracker is live; nothing is shown before that).
+      var history = h("div", { class: "trk-embed" });
+      var tracked = !!(window.TFTracker && TFTracker.available() && TFTracker.characterHistory(history, c.name, c.world));
+      var jumps = [["profile-overview", t("js.profileOverview")], tracked ? ["profile-history", t("js.profileHistory")] : null, ["deaths", t("js.deaths")],
+        ["profile-achievements", t("js.achievements")], (all.account_badges || []).length ? ["profile-badges", t("js.badges")] : null,
+        (all.other_characters || []).length ? ["profile-characters", t("js.otherCharacters")] : null].filter(Boolean);
+      var nav = h("nav", { class: "profile-nav", "aria-label": t("js.profileSections") }, jumps.map(function (j) {
+        return h("button", { type: "button", class: "chip", text: j[1], onclick: function () { var el = document.getElementById(j[0]); if (el) el.scrollIntoView({ block: "start" }); } });
+      }));
+      var parts = [head, stats, nav, h("section", { class: "data-section", id: "profile-overview", "aria-labelledby": "profile-overview-h" },
+        h("h2", { id: "profile-overview-h", text: t("js.profileOverview") }), h("div", { class: "now-label", text: t("js.currentInfo") }), info)];
+      if (tracked) parts.push(h("section", { class: "data-section profile-history", id: "profile-history", "aria-labelledby": "profile-history-h" },
+        h("h2", { id: "profile-history-h", text: t("js.profileHistory") }), h("p", { class: "field-hint", text: t("js.profileHistoryNote") }), history));
       if (c.comment) parts.push(section(t("js.comment"), h("p", { class: "pre", text: c.comment })));
       var acc = all.account_information;
       if (acc && (acc.created || acc.loyalty_title || acc.position)) parts.push(section(t("js.accountInfo"), dl([
@@ -452,11 +473,11 @@
       var ach = all.achievements || [];
       parts.push(section(t("js.achievements"), ach.length ? h("ul", { class: "chips" }, ach.map(function (a) {
         return h("li", { class: "chip" }, a.name, h("span", { class: "grade", "aria-label": t("js.grade", { n: a.grade }), text: " " + "★".repeat(Math.max(0, Math.min(5, a.grade || 0))) }), a.secret ? h("span", { class: "muted", text: " (" + t("js.secret") + ")" }) : null);
-      })) : empty(t("js.noAchievements"))));
+      })) : empty(t("js.noAchievements")), "profile-achievements"));
       var badges = all.account_badges || [];
       if (badges.length) parts.push(section(t("js.badges"), h("ul", { class: "badges" }, badges.map(function (b) {
-        return h("li", { title: b.description }, img(b.icon_url, "", null, 32), h("span", null, h("strong", { text: b.name }), h("span", { class: "muted", text: b.description })));
-      }))));
+        return h("li", { class: "badge-card" }, img(b.icon_url, "", "badge-icon", 64), h("span", { class: "badge-text" }, h("strong", { text: b.name }), h("span", { class: "muted", text: b.description })));
+      })), "profile-badges"));
       var others = all.other_characters || [];
       if (others.length) parts.push(section(t("js.otherCharacters"), table({
         caption: t("js.otherCharacters"), filter: false, columns: [
@@ -464,7 +485,7 @@
           { key: "world", label: t("js.world"), render: function (o) { return link("world/" + o.world, o.world); } },
           { key: "status", label: t("js.status"), render: function (o) { return statusBadge(o.status === "online"); } },
           { key: "flags", label: t("js.notes"), get: function (o) { return [o.main ? t("js.main") : "", o.deleted ? t("js.deleted") : "", o.traded ? t("js.traded") : ""].filter(Boolean).join(", "); } }
-        ], rows: others })));
+        ], rows: others }), "profile-characters"));
       parts.push(sourceLine(r));
       return parts;
     });
@@ -517,7 +538,8 @@
       var players = w.online_players || [];
       return [
         h("div", { class: "view-head" }, h("div", null, h("h2", { class: "view-title", text: w.name }), h("p", { class: "subtitle", text: [w.location, w.pvp_type].filter(Boolean).join(" · ") })),
-          h("div", { class: "head-actions" }, copyButton(w.name, t("js.copyName")))),
+          h("div", { class: "head-actions" }, copyButton(w.name, t("js.copyName")),
+            window.TFTracker && TFTracker.available() ? h("a", { class: "btn btn-small", href: TFTracker.worldHref(w.name), text: t("trk.populationHistory") }) : null)),
         h("nav", { class: "chips", "aria-label": t("js.moreAboutWorld") }, [
           link("highscores/" + w.name + "/experience/all/1", t("js.toolHighscores"), { class: "chip" }), link("guilds/" + w.name, t("js.toolGuilds"), { class: "chip" }),
           link("houses/" + w.name + "/Thais", t("js.toolHouses"), { class: "chip" }), link("killstatistics/" + w.name, t("js.toolKills"), { class: "chip" })]),
