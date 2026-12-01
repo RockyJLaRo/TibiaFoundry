@@ -189,6 +189,7 @@
     var parts = path.split("?"), p = parts[0], qs = new URLSearchParams(parts[1] || ""), m;
     if (p === "health" || p === "worlds") return staticFile(p + ".json");
     if (p === "population") return staticFile("population/overview-" + (qs.get("period") || "30d") + ".json");
+    if (p === "population/total") return staticFile("population/total-" + (qs.get("period") || "30d") + ".json");
     if ((m = p.match(/^worlds\/([^/]+)\/population$/))) return staticFile("population/" + m[1] + "-" + (qs.get("period") || "30d") + ".json");
     if ((m = p.match(/^worlds\/(.+)$/))) return staticFile("worlds/" + m[1] + ".json");
     if (p === "rankings") {
@@ -203,12 +204,26 @@
       });
     }
     if (p === "characters") {
-      var world = qs.get("world"), offset = parseInt(qs.get("cursor"), 10) || 0, lim = parseInt(qs.get("limit"), 10) || 50;
+      // The published directory holds one file per world: sorted and filtered here like the API does (whole world list).
+      var world = qs.get("world"), offset = 0, lim = parseInt(qs.get("limit"), 10) || 50;
+      try { offset = qs.get("cursor") ? JSON.parse(atob(qs.get("cursor")))[0] : 0; } catch (e) { offset = 0; }
       var pick = world ? Promise.resolve(world) : staticFile("worlds.json").then(function (j) { return j.data.length ? j.data[0].name : null; });
       return pick.then(function (wn) {
-        if (!wn) return { data: [], meta: { next_cursor: null } };
+        if (!wn) return { data: [], meta: { next_cursor: null, total: 0 } };
         return staticFile("directory/" + encodeURIComponent(wn) + ".json").then(function (list) {
-          return { data: list.slice(offset, offset + lim), meta: { next_cursor: offset + lim < list.length ? String(offset + lim) : null, world: wn } };
+          var sk = qs.get("sort") || "name", desc = qs.get("dir") === "desc", voc = qs.get("vocation"), qn = normName(qs.get("q") || "");
+          var val = { name: function (c) { return normName(c.name); }, world: function (c) { return c.world; }, vocation: function (c) { return c.vocation; },
+            level: function (c) { return c.level; }, last_seen: function (c) { return c.last_seen ? Date.parse(c.last_seen) : null; } }[sk] || function (c) { return normName(c.name); };
+          var rows = list.filter(function (c) { return (!voc || c.vocation === voc) && (!qn || normName(c.name).indexOf(qn) === 0); }).map(function (c, i) { return { c: c, i: i }; });
+          rows.sort(function (a, b) {
+            var x = val(a.c), y = val(b.c);
+            if (x == null || y == null) return x == null && y == null ? (normName(a.c.name) < normName(b.c.name) ? -1 : 1) : x == null ? 1 : -1;
+            var d = typeof x === "number" ? x - y : collator.compare(x, y);
+            if (!d && sk !== "name") d = collator.compare(normName(a.c.name), normName(b.c.name));
+            return (desc ? -d : d) || (a.c.id < b.c.id ? (desc ? 1 : -1) : (desc ? -1 : 1));
+          });
+          var out = rows.slice(offset, offset + lim).map(function (x) { return x.c; });
+          return { data: out, meta: { total: rows.length, sort: sk, dir: desc ? "desc" : "asc", world: wn, next_cursor: offset + lim < rows.length ? btoa(JSON.stringify([offset + lim])) : null } };
         });
       });
     }
@@ -228,7 +243,23 @@
     }
     // Guilds: the directory (filtered, sorted and paged here, like the API does), guild shards, rankings, progress.
     // Deaths (the latest 100 per world and overall) and every world's houses (a house's history is served by the API only).
-    if (p === "deaths") return staticFile("deaths/" + (qs.get("world") ? encodeURIComponent(qs.get("world")) : "_all") + ".json");
+    if (p === "deaths") {
+      // The published file holds the newest deaths only (the full archive is served by the API): filtered and paged here.
+      return staticFile("deaths/" + (qs.get("world") ? encodeURIComponent(qs.get("world")) : "_all") + ".json").then(function (j) {
+        var lo = parseInt(qs.get("min_level"), 10), hi = parseInt(qs.get("max_level"), 10), k = normName(qs.get("killer") || ""), fr = qs.get("from"), to = qs.get("to");
+        var list = j.data.filter(function (d) {
+          return (!fr || d.at.slice(0, 10) >= fr) && (!to || d.at.slice(0, 10) <= to) && (isNaN(lo) || d.level >= lo) && (isNaN(hi) || d.level <= hi) &&
+            (!k || (d.killers || []).concat(d.assists || []).some(function (x) { return normName(x.name).indexOf(k) >= 0; }));
+        });
+        if (qs.get("order") === "asc") list = list.slice().reverse();
+        var off = 0, lim = parseInt(qs.get("limit"), 10) || 50;
+        try { off = qs.get("cursor") ? JSON.parse(atob(qs.get("cursor")))[0] : 0; } catch (e) { off = 0; }
+        var meta = {}; Object.keys(j.meta || {}).forEach(function (x) { meta[x] = j.meta[x]; });
+        meta.total = list.length; meta.static_newest_only = true;
+        meta.next_cursor = off + lim < list.length ? btoa(JSON.stringify([off + lim])) : null;
+        return { data: list.slice(off, off + lim), meta: meta };
+      });
+    }
     if (p === "houses") return staticFile("houses/" + encodeURIComponent(qs.get("world") || "") + ".json");
     if ((m = p.match(/^houses\/([^/]+)\/(\d+)$/))) {
       var hid = +m[2];
@@ -387,6 +418,20 @@
     return h("span", { class: "badge " + cls, text: t("trk.state." + state) === "trk.state." + state ? state : t("trk.state." + state) });
   }
 
+  // ---------------------------------------------------------------- freshness of one value: current, recent or stale
+  // Current: within the collection's normal rhythm (roster polls every 5 minutes); recent: within 6 hours; stale: older.
+  function freshState(iso, currentS, recentS) {
+    if (!iso) return "unavailable";
+    var age = (Date.now() - Date.parse(iso)) / 1000;
+    return age <= (currentS || 900) ? "current" : age <= (recentS || 6 * 3600) ? "recent" : "stale";
+  }
+  function freshText(iso, currentS, recentS) {
+    var st = freshState(iso, currentS, recentS);
+    if (st === "unavailable") return h("span", { class: "trk-muted", text: t("trk.fresh.unavailable") });
+    return h("span", { class: "trk-fresh" }, h("time", { datetime: iso, text: when(iso) }), " ",
+      h("span", { class: "badge " + (st === "current" ? "trk-badge-ok" : st === "recent" ? "trk-badge-muted" : "trk-badge-warn"), text: t("trk.fresh." + st) }));
+  }
+
   /** Table; columns: {label, get(row) -> node|text, num}. First column is a row header. Stacks into cards on phones. */
   function table(cols, rows, caption) {
     var thead = h("thead", null, h("tr", null, cols.map(function (c) { return h("th", { scope: "col", class: c.num ? "num" : null, text: c.label }); })));
@@ -397,6 +442,93 @@
       }));
     }) : h("tr", null, h("td", { class: "empty-row", colspan: String(cols.length), text: t("js.empty") })));
     return h("div", { class: "table-scroll" }, h("table", { class: "data-table" }, caption ? h("caption", { class: "sr-only", text: caption }) : null, thead, tbody));
+  }
+
+  // ---------------------------------------------------------------- sortable tables (the same look and behaviour as the data pages)
+  // Columns with a `key` are sortable. Two modes, one interaction:
+  //   - server: { key, dir, go(key, dir) } - the list is long (the directory): the API sorts the whole matching dataset and
+  //     the page reloads with the new order (shareable URL);
+  //   - local:  { key, dir } with every row present (e.g. the 90 worlds) - sorted here, stable, empty values last.
+  // Headers are buttons with aria-sort; phones (rows shown as cards) get the same choice as a select + direction button.
+  function sortIcon(dir) { var s = icon(dir > 0 ? "arrow-up" : dir < 0 ? "arrow-down" : "arrow-up-down"); s.setAttribute("class", "ic sort-icon"); return s; }
+  function announce(text) { var live = document.getElementById("live-status"); if (live) { live.textContent = ""; setTimeout(function () { live.textContent = text; }, 30); } }
+  var collator = new Intl.Collator(LOCALE, { numeric: true, sensitivity: "base" });
+  function sortValue(c, r) { var v = c.value ? c.value(r) : null; return v === "" || (typeof v === "number" && isNaN(v)) ? null : v; }
+  function compareBy(c, dir) {
+    return function (a, b) {
+      var x = sortValue(c, a.r), y = sortValue(c, b.r);
+      if (x == null || y == null) return x == null && y == null ? a.i - b.i : x == null ? 1 : -1;   // empty last in both directions
+      var d = typeof x === "number" && typeof y === "number" ? x - y : collator.compare(String(x), String(y));
+      return d ? d * dir : a.i - b.i;   // stable
+    };
+  }
+  function sortTable(cols, rows, caption, opts) {
+    var dir = opts.dir === "desc" ? -1 : 1, key = opts.key;
+    var active = cols.filter(function (c) { return c.key === key; })[0];
+    var list = rows;
+    if (!opts.server && active) list = rows.map(function (r, i) { return { r: r, i: i }; }).sort(compareBy(active, dir)).map(function (x) { return x.r; });
+    function change(c, d) {
+      announce(t(d > 0 ? "js.sortedAsc" : "js.sortedDesc", { column: c.label }));
+      if (opts.server) opts.go(c.key, d > 0 ? "asc" : "desc");
+      else { var fresh = sortTable(cols, rows, caption, { key: c.key, dir: d > 0 ? "asc" : "desc", onChange: opts.onChange }); box.parentNode.replaceChild(fresh, box); if (opts.onChange) opts.onChange(c.key, d > 0 ? "asc" : "desc"); var b = fresh.querySelector("th.sorted .sort"); if (b) b.focus(); }
+    }
+    var firstDir = function (c) { return c.firstDir === "desc" ? -1 : 1; };
+    var thead = h("thead", null, h("tr", null, cols.map(function (c) {
+      var on = !!(c.key && c.key === key);
+      var th = h("th", { scope: "col", class: (c.num ? "num " : "") + (on ? "sorted" : ""), "aria-sort": c.key ? (on ? (dir > 0 ? "ascending" : "descending") : "none") : null });
+      if (!c.key) th.textContent = c.label;
+      else th.appendChild(h("button", { type: "button", class: "sort", title: t("js.sortBy", { column: c.label }), onclick: function () { change(c, on ? -dir : firstDir(c)); } },
+        h("span", { text: c.label }), sortIcon(on ? dir : 0)));
+      return th;
+    })));
+    var tbody = h("tbody", null, list.length ? list.map(function (r) {
+      return h("tr", null, cols.map(function (c, i) {
+        var v = c.get(r);
+        return h(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, class: c.num ? "num" : null, "data-label": c.label }, v == null || v === "" ? "–" : v);
+      }));
+    }) : h("tr", null, h("td", { class: "empty-row", colspan: String(cols.length), text: opts.empty || t("js.empty") })));
+    var sortable = cols.filter(function (c) { return c.key; });
+    var sel = h("select", { class: "input", "aria-label": t("js.sortByLabel"), onchange: function () { var c = sortable[+sel.value]; change(c, firstDir(c)); } },
+      sortable.map(function (c, i) { return h("option", { value: String(i), selected: c.key === key ? true : null, text: c.label }); }));
+    var dirBtn = h("button", { type: "button", class: "btn btn-small", disabled: active ? null : true, onclick: function () { if (active) change(active, -dir); } },
+      sortIcon(active ? dir : 0), h("span", { text: t(dir > 0 ? "js.ascending" : "js.descending") }));
+    var box = h("div", { class: "trk-sorted" },
+      h("div", { class: "table-sortbar" }, h("label", null, h("span", { class: "field-label", text: t("js.sortByLabel") }), sel), dirBtn),
+      h("div", { class: "table-scroll" }, h("table", { class: "data-table" }, caption ? h("caption", { class: "sr-only", text: caption + (active ? " – " + t(dir > 0 ? "js.sortedAsc" : "js.sortedDesc", { column: active.label }) : "") }) : null, thead, tbody)));
+    return box;
+  }
+
+  // ---------------------------------------------------------------- pages of a long list (keyset cursors)
+  // The API pages with cursors (no page jumps: page 10,000 costs what page 1 costs). The cursors of the pages already
+  // visited are remembered for this tab, so Previous works and the page number is known; a shared link with a cursor
+  // starts a fresh trail (First instead of Previous). Sort and filters are part of every link, so they are kept.
+  function trailKey(sig) { return "trk-trail:" + sig; }
+  function readTrail(sig) { try { return JSON.parse(sessionStorage.getItem(trailKey(sig)) || "[]"); } catch (e) { return []; } }
+  function writeTrail(sig, list) { try { sessionStorage.setItem(trailKey(sig), JSON.stringify(list.slice(-500))); } catch (e) { /* storage blocked: Previous falls back to First */ } }
+  /** sig: the list's filters and order; cursor: this page's cursor (null on page 1); href(cursor): the link of a page. */
+  function pager(sig, cursor, nextCursor, href, info) {
+    var trail = readTrail(sig), lost = false;
+    if (!cursor) trail = [];
+    else {
+      var at = trail.indexOf(cursor);
+      if (at >= 0) trail = trail.slice(0, at + 1);
+      else { trail = []; lost = true; }   // a shared link or another tab: the page's position is unknown
+    }
+    writeTrail(sig, trail);
+    var pageNo = lost ? null : trail.length + 1;
+    var pos = pageNo == null ? "" : info && info.total != null && info.size
+      ? t("trk.pageOf", { page: num(pageNo), pages: num(Math.max(1, Math.ceil(info.total / info.size))) }) : t("trk.pageN", { page: num(pageNo) });
+    return { page: pageNo, node: h("nav", { class: "trk-pager", "aria-label": t("trk.pagerLabel") },
+      cursor ? h("a", { class: "btn btn-small", href: href(null), text: t("trk.firstPage") }) : null,
+      cursor && !lost ? h("a", { class: "btn btn-small", href: href(trail.length >= 2 ? trail[trail.length - 2] : null), rel: "prev", text: t("trk.prevPage") }) : null,
+      pos ? h("span", { class: "trk-pager-pos", text: pos }) : null,
+      nextCursor ? h("a", { class: "btn btn-small", href: href(nextCursor), rel: "next", text: t("trk.nextPage"),
+        onclick: function () { writeTrail(sig, (lost ? [] : trail).concat(lost ? [] : [nextCursor])); } }) : null) };
+  }
+  function countLine(total, shown, page, size, extra) {
+    if (total == null) return null;
+    var from = total ? (page - 1) * size + 1 : 0, to = Math.min(total, (page - 1) * size + shown);
+    return h("p", { class: "trk-count", role: "status" }, t("trk.showingOf", { from: num(from), to: num(to), total: num(total) }), extra ? " · " + extra : "");
   }
 
   // ---------------------------------------------------------------- charts
@@ -588,11 +720,11 @@
     function optional(p) { return api(p).catch(function (e) { if (e.kind === "notfound") return null; throw e; }); }
     return Promise.all([api("characters/" + id), api("characters/" + id + "/xp?" + q), api("characters/" + id + "/activity?" + q),
       api("characters/" + id + "/sessions?limit=100&from=" + rangeFromTo(Math.min(n, 30)).from), api("characters/" + id + "/timeline"),
-      optional("characters/" + id + "/highscores?limit=500"), optional("characters/" + id + "/guilds"),
-      optional("characters/" + id + "/deaths?limit=100"), optional("characters/" + id + "/houses")]).then(function (a) {
+      optional("characters/" + id + "/highscores?limit=300"), optional("characters/" + id + "/guilds"),
+      optional("characters/" + id + "/deaths?limit=10"), optional("characters/" + id + "/houses")]).then(function (a) {
       return { id: id, n: n, from: r.from, p: a[0].data, meta: a[0].meta, xp: a[1].data, act: a[2].data, ses: a[3].data, tl: a[4].data,
                tlNext: a[4].meta && a[4].meta.next_cursor, hs: a[5] && a[5].data, guilds: a[6] && a[6].data,
-               deaths: a[7] && a[7].data && a[7].data.deaths, houses: a[8] && a[8].data };
+               deaths: a[7] && a[7].data && a[7].data.deaths, deathsMeta: a[7] && a[7].meta, sesMeta: a[3].meta, hsMeta: a[5] && a[5].meta, houses: a[8] && a[8].data };
     });
   }
 
@@ -603,8 +735,10 @@
       h("dl", { class: "facts" },
         p.online_now ? h("div", null, h("dt", { text: t("trk.onlineSince") }), h("dd", { text: windowText(p.online_now.since_at_least, p.online_now.since_at_most) })) : null,
         h("div", null, h("dt", { text: t("trk.firstSeen") }), h("dd", { text: when(p.first_seen) })),
-        h("div", null, h("dt", { text: t("trk.lastSeen") }), h("dd", { text: when(p.last_seen) })),
-        h("div", null, h("dt", { text: t("trk.asOf") }), h("dd", { text: when(p.as_of) }))));
+        h("div", null, h("dt", { text: t("trk.lastSeen") }), h("dd", { text: p.last_seen ? when(p.last_seen) : t("trk.neverSeenOnline") })),
+        p.names && p.names.length > 1 ? h("div", null, h("dt", { text: t("trk.namesRecorded") }), h("dd", { text: num(p.names.length) })) : null,
+        h("div", null, h("dt", { text: t("trk.profileRead") }), h("dd", { text: p.profile_checked ? when(p.profile_checked) : t("trk.notReadYet") })),
+        h("div", null, h("dt", { text: t("trk.asOf") }), h("dd", null, freshText(p.as_of)))));
   }
 
   /** Minutes online per local hour and weekday, from the observed part of each recorded session (login seen to logout seen). */
@@ -768,7 +902,8 @@
         { label: t("trk.col.world"), get: function (s) { return s.world; } },
       ];
       out.push(sec(t("trk.sessionsTitle"), [table(cols, ses.sessions.slice(0, 25)),
-        ses.sessions.length > 25 ? h("details", { class: "trk-data" }, h("summary", { text: t("trk.moreSessions", { n: ses.sessions.length - 25 }) }), table(cols, ses.sessions.slice(25))) : null],
+        ses.sessions.length > 25 ? h("details", { class: "trk-data" }, h("summary", { text: t("trk.moreSessions", { n: ses.sessions.length - 25 }) }), table(cols, ses.sessions.slice(25))) : null,
+        isStatic() ? null : browseLink(d.id, "sessions", t("trk.browseSessions"))],
         t("trk.sessionsNote"), "collected"));
     }
 
@@ -793,7 +928,7 @@
             { label: t("trk.col.world"), get: function (x) { return x.world; } },
           ], byCat[c]));
         })) : null,
-        d.hs.truncated ? h("p", { class: "field-hint", text: t("trk.hsTruncated") }) : null,
+        d.hs.truncated && !isStatic() ? browseLink(d.id, "highscores", t("trk.browseHighscores", { n: num(d.hsMeta && d.hsMeta.total) })) : d.hs.truncated ? h("p", { class: "field-hint", text: t("trk.hsTruncated") }) : null,
       ], t("trk.hsNote"), "collected"));
     }
 
@@ -802,7 +937,12 @@
     if (gs) out.push(gs);
 
     // Deaths and houses, as profile reads recorded them (kept from the first read on).
-    if (d.deaths && d.deaths.length) out.push(sec(t("trk.deathsTitle") + " (" + num(d.deaths.length) + ")", table(deathCols(false), d.deaths, t("trk.deathsTitle")), t("trk.deathsNote"), "collected"));
+    if (d.deaths && d.deaths.length) {
+      var dTotal = d.deathsMeta && d.deathsMeta.all_total != null ? d.deathsMeta.all_total : d.deaths.length;
+      out.push(sec(t("trk.deathsTitle") + " (" + num(dTotal) + ")", [table(deathCols(false), d.deaths.slice(0, 10), t("trk.deathsTitle")),
+        dTotal > Math.min(10, d.deaths.length) || !isStatic() ? (isStatic() ? null : browseLink(d.id, "deaths", t("trk.browseDeaths", { n: num(dTotal) }))) : null],
+        t("trk.deathsNote"), "collected"));
+    }
     var hc = d.houses ? (d.houses.current || []) : [], hp = d.houses ? (d.houses.profile || []) : [];
     if (hc.length || hp.length) out.push(sec(t("trk.housesTitle"), [
       hc.length ? table([
@@ -847,9 +987,113 @@
     return out;
   }
 
+  function browseLink(id, view, text) {
+    // An absolute tracker link: the same sections are also shown inside the Community Data profile (another page).
+    return h("p", { class: "trk-browse" }, h("a", { class: "btn btn-small", href: (paths().character || "character/") + "?id=" + encodeURIComponent(id) + "&view=" + view + apiParam() }, text, " ", icon("arrow-right")));
+  }
+
+  // ---------------------------------------------------------------- one character's complete history of one kind, in pages
+  // Deaths, sessions and highscore history: every recorded row, newest first (or oldest first), filterable, paged with
+  // cursors back to the first record. The page says how much exists, from when, and from which source.
+  var HISTORY_VIEWS = ["deaths", "sessions", "highscores"];
+  function characterHistoryView(id, view) {
+    var cursor = params.get("cursor"), order = params.get("order") === "asc" ? "asc" : "desc", SIZE = 50;
+    var f = { from: params.get("from") || "", to: params.get("to") || "", min_level: params.get("min_level") || "", max_level: params.get("max_level") || "",
+      killer: params.get("killer") || "", category: params.get("category") || "" };
+    function link(next) {
+      var p = new URLSearchParams({ id: id, view: view });
+      var v = { order: order === "asc" ? "asc" : "" }; Object.keys(f).forEach(function (k) { v[k] = f[k]; });
+      Object.keys(next || {}).forEach(function (k) { v[k] = next[k]; });
+      Object.keys(v).forEach(function (k) { if (v[k]) p.set(k, v[k]); });
+      return "?" + p.toString() + apiParam();
+    }
+    var q = "limit=" + SIZE + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
+    if (view !== "highscores") q += "&order=" + order;
+    ["from", "to"].forEach(function (k) { if (f[k] && /^\d{4}-\d{2}-\d{2}$/.test(f[k])) q += "&" + k + "=" + f[k]; });
+    if (view === "deaths") ["min_level", "max_level", "killer"].forEach(function (k) { if (f[k]) q += "&" + k + "=" + encodeURIComponent(f[k]); });
+    if (view === "highscores" && f.category) q += "&category=" + encodeURIComponent(f.category);
+    run(function () {
+      return Promise.all([api("characters/" + id), api("characters/" + id + "/" + view + "?" + q)]).then(function (a) {
+        var p = a[0].data, j = a[1], m = j.meta || {};
+        clear(root);
+        document.title = p.name + " – " + t("trk.view." + view) + " – " + document.title;
+        root.appendChild(h("p", { class: "trk-back" }, h("a", { href: "?id=" + encodeURIComponent(id) + apiParam() }, icon("arrow-left"), " ", t("trk.backToProfile", { name: p.name }))));
+        root.appendChild(profileHead(p));
+        root.appendChild(h("nav", { class: "trk-range", "aria-label": t("trk.historyKinds") }, HISTORY_VIEWS.map(function (v) {
+          return h("a", { class: "chip", href: "?id=" + encodeURIComponent(id) + "&view=" + v + apiParam(), "aria-current": v === view ? "page" : null, text: t("trk.view." + v) });
+        })));
+        // Filters (kept in every page link).
+        var inputs = {};
+        function field(k, type, label, extra) {
+          inputs[k] = h("input", Object.assign({ class: "input", id: "trk-f-" + k, type: type, value: f[k] }, extra || {}));
+          return h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "trk-f-" + k, text: label }), inputs[k]);
+        }
+        var orderSel = h("select", { class: "input", id: "trk-f-order" }, h("option", { value: "desc", selected: order === "desc" ? true : null, text: t("trk.newestFirst") }),
+          h("option", { value: "asc", selected: order === "asc" ? true : null, text: t("trk.oldestFirst") }));
+        var catSel = view === "highscores" ? h("select", { class: "input", id: "trk-f-category" }, h("option", { value: "", text: t("trk.allCategories") }),
+          (j.data.categories || []).map(function (c) { return h("option", { value: c, selected: c === f.category ? true : null, text: catName(c) }); })) : null;
+        root.appendChild(h("form", { class: "trk-filters", onsubmit: function (e) {
+          e.preventDefault();
+          var next = { cursor: null, order: orderSel && view !== "highscores" ? (orderSel.value === "asc" ? "asc" : "") : "" };
+          Object.keys(inputs).forEach(function (k) { next[k] = inputs[k].value.trim(); });
+          if (catSel) next.category = catSel.value;
+          location.search = link(next).slice(1);
+        } },
+          view !== "highscores" ? h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "trk-f-order", text: t("trk.order") }), orderSel) : null,
+          view !== "highscores" ? field("from", "date", t("trk.fromDay")) : null,
+          view !== "highscores" ? field("to", "date", t("trk.toDay")) : null,
+          view === "deaths" ? field("min_level", "number", t("trk.minLevel"), { min: "1", max: "99999", inputmode: "numeric" }) : null,
+          view === "deaths" ? field("max_level", "number", t("trk.maxLevel"), { min: "1", max: "99999", inputmode: "numeric" }) : null,
+          view === "deaths" ? field("killer", "search", t("trk.killerFilter"), { maxlength: "40" }) : null,
+          catSel ? h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "trk-f-category", text: t("trk.col.category") }), catSel) : null,
+          h("button", { type: "submit", class: "btn btn-small", text: t("trk.applyFilters") }),
+          Object.keys(f).some(function (k) { return f[k]; }) || order === "asc" ? h("a", { class: "btn btn-small btn-quiet", href: "?id=" + encodeURIComponent(id) + "&view=" + view + apiParam(), text: t("trk.clearFilters") }) : null));
+        // What exists: totals, the first and latest record, sources.
+        var facts = [];
+        if (m.total != null) facts.push([t("trk.recordsMatching"), num(m.total)]);
+        if (view === "deaths") {
+          facts.push([t("trk.recordsAll"), num(m.all_total)]);
+          facts.push([t("trk.earliestRecorded"), m.earliest_recorded ? when(m.earliest_recorded) : "–"]);
+          facts.push([t("trk.firstProfileRead"), m.first_profile_read ? when(m.first_profile_read) : t("trk.notReadYet")]);
+          (m.sources || []).forEach(function (x) { facts.push([t("trk.deathSource." + x.source) === "trk.deathSource." + x.source ? x.source : t("trk.deathSource." + x.source), num(x.deaths)]); });
+        } else {
+          facts.push([t("trk.earliestRecorded"), m.first ? when(m.first) : "–"]);
+          facts.push([t("trk.latestRecorded"), m.last ? when(m.last) : "–"]);
+        }
+        root.appendChild(h("dl", { class: "facts trk-facts" }, facts.map(function (x) { return h("div", null, h("dt", { text: x[0] }), h("dd", { text: x[1] })); })));
+        var sig = ["hist", id, view, order, JSON.stringify(f)].join("|");
+        var next = m.next_cursor || null;
+        var pg = pager(sig, cursor, next, function (c) { return link({ cursor: c }); }, { total: m.total, size: SIZE });
+        var rowsOf = view === "deaths" ? j.data.deaths : view === "sessions" ? j.data.sessions : j.data.history;
+        root.appendChild(countLine(m.total, rowsOf.length, pg.page || 1, SIZE));
+        if (view === "deaths") root.appendChild(table(deathCols(false), rowsOf, t("trk.view.deaths")));
+        else if (view === "sessions") root.appendChild(table([
+          { label: t("trk.col.login"), get: function (x) { return windowText(x.login_after, x.login_before); } },
+          { label: t("trk.col.logout"), get: function (x) { return windowText(x.logout_after, x.logout_before); } },
+          { label: t("trk.col.observed"), num: true, get: function (x) { return duration(x.observed_s); } },
+          { label: t("trk.col.unknown"), num: true, get: function (x) { return x.unknown_s ? duration(x.unknown_s) : "–"; } },
+          { label: t("trk.col.end"), get: function (x) { return t("trk.end." + x.end); } },
+          { label: t("trk.col.world"), get: function (x) { return x.world; } }], rowsOf, t("trk.view.sessions")));
+        else root.appendChild(table([
+          { label: t("trk.col.time"), get: function (x) { return when(x.at); } },
+          { label: t("trk.col.category"), get: function (x) { return catName(x.category); } },
+          { label: t("trk.col.value"), num: true, get: function (x) { return x.left_list ? t("trk.leftList") : num(x.value); } },
+          { label: t("trk.col.rank"), num: true, get: function (x) { return x.rank == null ? "–" : "#" + num(x.rank); } },
+          { label: t("trk.col.world"), get: function (x) { return x.world; } }], rowsOf, t("trk.view.highscores")));
+        root.appendChild(pg.node);
+        root.appendChild(h("p", { class: "field-hint", text: t("trk.viewNote." + view) }));
+        root.appendChild(sourceLine(j.meta));
+      });
+    });
+  }
+
   function character() {
     var id = params.get("id");
     if (!id || !/^[0-9a-f-]{36}$/.test(id)) { clear(root).appendChild(errorBox({ kind: "invalid" })); return; }
+    if (HISTORY_VIEWS.indexOf(params.get("view")) >= 0) {
+      if (isStatic()) { clear(root).appendChild(errorBox({ kind: "staticonly" })); return; }
+      return characterHistoryView(id, params.get("view"));
+    }
     var n = rangeDays();
     run(function () {
       return loadHistory(id, n).then(function (d) {
@@ -923,22 +1167,50 @@
     location.search = p.toString();
   }
 
+  // Character directory: every tracked character, sorted on the server by any column (the whole matching dataset, not
+  // one page), filtered by world, vocation and the start of the name, in pages of 50.
+  var DIR_SORTS = ["name", "world", "vocation", "level", "last_seen"];
+  var VOCATIONS = ["None", "Knight", "Elite Knight", "Paladin", "Royal Paladin", "Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Monk", "Exalted Monk"];
   function directory() {
-    var world = params.get("world") || "", cursor = params.get("cursor");
+    var world = params.get("world") || "", cursor = params.get("cursor"), vocation = params.get("vocation") || "", q = (params.get("q") || "").trim();
+    var stored = null; try { stored = JSON.parse(localStorage.getItem("trk-dir-sort") || "null"); } catch (e) { stored = null; }
+    var sort = DIR_SORTS.indexOf(params.get("sort")) >= 0 ? params.get("sort") : stored && DIR_SORTS.indexOf(stored.sort) >= 0 ? stored.sort : "name";
+    var dir = params.get("dir") === "desc" || params.get("dir") === "asc" ? params.get("dir") : stored && stored.sort === sort && stored.dir === "desc" ? "desc" : "asc";
+    var SIZE = 50;
+    function link(next) {
+      var p = new URLSearchParams();
+      var v = { world: world, vocation: vocation, q: q, sort: sort, dir: dir, cursor: null };
+      Object.keys(next || {}).forEach(function (k) { v[k] = next[k]; });
+      Object.keys(v).forEach(function (k) { if (v[k]) p.set(k, v[k]); });
+      return "?" + p.toString() + apiParam();
+    }
     run(function () {
-      return api("characters?limit=50" + (world ? "&world=" + encodeURIComponent(world) : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")).then(function (j) {
+      return api("characters?limit=" + SIZE + "&sort=" + sort + "&dir=" + dir + (world ? "&world=" + encodeURIComponent(world) : "") + (vocation ? "&vocation=" + encodeURIComponent(vocation) : "") +
+        (q ? "&q=" + encodeURIComponent(q) : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")).then(function (j) {
         clear(root);
-        root.appendChild(h("div", { class: "trk-filters" }, worldSelect(world, function (w) { go({ world: w, cursor: null }); })));
-        root.appendChild(table([
-          { label: t("trk.col.character"), get: function (c) { return charLink(c); } },
-          { label: t("trk.col.world"), get: function (c) { return c.world; } },
-          { label: t("trk.col.vocation"), get: function (c) { return c.vocation; } },
-          { label: t("trk.col.level"), num: true, get: function (c) { return num(c.level); } },
-          { label: t("trk.col.lastSeen"), get: function (c) { return when(c.last_seen); } },
-        ], j.data, t("trk.directoryCaption")));
-        root.appendChild(h("p", { class: "trk-pager" },
-          cursor ? h("a", { class: "btn btn-small", href: "?" + (world ? "world=" + encodeURIComponent(world) : "") + apiParam(), text: t("trk.firstPage") }) : null,
-          j.meta.next_cursor ? h("a", { class: "btn btn-small", href: "?" + (world ? "world=" + encodeURIComponent(world) + "&" : "") + "cursor=" + encodeURIComponent(j.meta.next_cursor) + apiParam(), text: t("trk.nextPage") }) : null));
+        var qIn = h("input", { class: "input", id: "trk-dir-q", type: "search", value: q, maxlength: "29", autocomplete: "off", spellcheck: "false" });
+        var vSel = h("select", { class: "input", id: "trk-voc", onchange: function () { location.search = link({ vocation: vSel.value }).slice(1); } },
+          h("option", { value: "", text: t("trk.allVocations") }), VOCATIONS.map(function (v) { return h("option", { value: v, selected: v === vocation ? true : null, text: v }); }));
+        root.appendChild(h("form", { class: "trk-filters", role: "search", onsubmit: function (e) { e.preventDefault(); location.search = link({ q: qIn.value.trim() }).slice(1); } },
+          h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "trk-dir-q", text: t("trk.nameStarts") }), qIn),
+          worldSelect(world, function (w) { location.search = link({ world: w }).slice(1); }),
+          h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "trk-voc", text: t("trk.col.vocation") }), vSel),
+          h("button", { type: "submit", class: "btn btn-small", text: t("trk.applyFilters") }),
+          world || vocation || q ? h("a", { class: "btn btn-small btn-quiet", href: link({ world: "", vocation: "", q: "" }), text: t("trk.clearFilters") }) : null));
+        var sig = ["dir", world, vocation, q, sort, dir].join("|");
+        var pg = pager(sig, cursor, j.meta.next_cursor, function (c) { return link({ cursor: c }); }, { total: j.meta.total, size: SIZE });
+        var cols = [
+          { key: "name", label: t("trk.col.character"), get: function (c) { return charLink(c); } },
+          { key: "world", label: t("trk.col.world"), get: function (c) { return c.world || null; } },
+          { key: "vocation", label: t("trk.col.vocation"), get: function (c) { return c.vocation || null; } },
+          { key: "level", label: t("trk.col.level"), num: true, firstDir: "desc", get: function (c) { return num(c.level); } },
+          { key: "last_seen", label: t("trk.col.lastSeen"), firstDir: "desc", get: function (c) { return c.last_seen ? h("time", { datetime: c.last_seen, text: when(c.last_seen) }) : t("trk.neverSeenOnline"); } },
+        ];
+        root.appendChild(countLine(j.meta.total, j.data.length, pg.page || 1, SIZE, pg.page == null ? null : null));
+        root.appendChild(sortTable(cols, j.data, t("trk.directoryCaptionAll"), { server: true, key: sort, dir: dir, empty: t("trk.dirEmpty"),
+          go: function (k, d) { try { localStorage.setItem("trk-dir-sort", JSON.stringify({ sort: k, dir: d })); } catch (e) { /* not remembered */ } location.search = link({ sort: k, dir: d, cursor: null }).slice(1); } }));
+        root.appendChild(pg.node);
+        root.appendChild(h("p", { class: "field-hint", text: t("trk.dirOrderNote") }));
         root.appendChild(sourceLine(j.meta));
       });
     });
@@ -947,10 +1219,12 @@
   function rankings() {
     var kind = params.get("kind") === "activity" ? "activity" : "xp";
     var period = ["day", "week", "month"].indexOf(params.get("period")) >= 0 ? params.get("period") : "day";
-    var world = params.get("world") || "";
+    var world = params.get("world") || "", cursor = params.get("cursor");
     run(function () {
-      return api("rankings?kind=" + kind + "&period=" + period + "&limit=100" + (world ? "&world=" + encodeURIComponent(world) : "")).then(function (j) {
+      return api("rankings?kind=" + kind + "&period=" + period + "&limit=100" + (world ? "&world=" + encodeURIComponent(world) : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")).then(function (j) {
         var d = j.data;
+        var rpg = pager(["rank", kind, period, world].join("|"), cursor, j.meta.next_cursor || null, function (c) {
+          return "?kind=" + kind + "&period=" + period + (world ? "&world=" + encodeURIComponent(world) : "") + (c ? "&cursor=" + encodeURIComponent(c) : "") + apiParam(); });
         clear(root);
         root.appendChild(h("div", { class: "trk-filters" },
           h("div", { class: "chips", role: "group", "aria-label": t("trk.rankingKind") }, ["xp", "activity"].map(function (k) {
@@ -960,7 +1234,9 @@
             return h("a", { class: "chip", href: "?kind=" + kind + "&period=" + p + (world ? "&world=" + encodeURIComponent(world) : "") + apiParam(), "aria-current": p === period ? "page" : null, text: t("trk.periodName." + p) });
           })),
           worldSelect(world, function (w) { go({ world: w }); })));
-        root.appendChild(h("p", { class: "field-hint", text: t(kind === "xp" ? "trk.eligibleXp" : "trk.eligibleActivity") + " " + t("trk.periodKey", { key: d.key }) }));
+        root.appendChild(h("p", { class: "trk-ranked-by" }, h("strong", { text: t("trk.rankedBy", { value: kind === "xp" ? t("trk.col.netXp") : t("trk.col.observed") }) }),
+          " · " + t("trk.periodKey", { key: d.key }) + (d.computed ? " · " + t("trk.computedAt", { time: when(d.computed) }) : "")));
+        root.appendChild(h("p", { class: "field-hint", text: t(kind === "xp" ? "trk.eligibleXp" : "trk.eligibleActivity") }));
         root.appendChild(d.entries.length ? table([
           { label: t("trk.col.position"), num: true, get: function (e) { return num(e.position); } },
           { label: t("trk.col.character"), get: function (e) { return charLink(e.character); } },
@@ -969,13 +1245,62 @@
           kind === "activity" ? { label: t("trk.col.upper"), num: true, get: function (e) { return hours(e.value_max); } } : null,
           { label: t("trk.col.coverage"), num: true, get: function (e) { return pct.format(e.coverage); } },
         ].filter(Boolean), d.entries, t("trk.rankingsCaption")) : empty(t("trk.noRanking")));
+        if (d.entries.length) root.appendChild(rpg.node);
         root.appendChild(sourceLine(j.meta));
       });
     });
   }
 
   // ---------------------------------------------------------------- world population (one snapshot per complete Who's Online check)
-  var POP_OVERVIEW = ["24h", "7d", "30d", "90d"], POP_DETAIL = ["24h", "7d", "30d", "90d", "365d", "all"];
+  var POP_PERIODS = ["24h", "7d", "30d", "90d", "180d", "365d", "all"], POP_OVERVIEW = POP_PERIODS, POP_DETAIL = POP_PERIODS;
+  function rangeLine(from, to, since, unit) {
+    // The range actually shown (All Time: from the first recorded observation), and what one point stands for.
+    return h("p", { class: "trk-range-line" },
+      h("span", { text: t("trk.popShowing", { from: whenDay(from), to: whenDay(to) }) }),
+      since ? h("span", { text: " · " + t("trk.popRecordedSince", { date: whenDay(since) }) }) : null,
+      unit ? h("span", { text: " · " + t("trk.popResolution." + unit) }) : null);
+  }
+  function whenDay(iso) { var d = new Date(iso); return iso && !isNaN(d) ? new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium" }).format(d) : "–"; }
+  function periodNav(period, href) {
+    return h("nav", { class: "trk-range", "aria-label": t("trk.period") }, POP_PERIODS.map(function (p) {
+      return h("a", { class: "chip", href: href(p), "aria-current": p === period ? "page" : null, text: periodLabel(p) });
+    }));
+  }
+
+  /** All monitored worlds together over the period: one line with gaps, the peak and the low, and how many worlds each point covers. */
+  function populationTotal(T, period) {
+    var unit = T.unit, raw = T.points, pts = [];
+    var step = unit === "hour" ? 3600000 : unit === "day" ? 86400000 : 7 * 86400000, prevT = null;
+    var fmt = unit === "hour" ? new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", hour: "2-digit" }) : new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", year: "2-digit", timeZone: "UTC" });
+    var partial = 0;
+    raw.forEach(function (r) {
+      var tm = new Date(r[0]).getTime();
+      if (prevT != null && tm - prevT > step * 1.5) pts.push({ label: "", value: null });
+      if (T.worlds_max && r[2] < T.worlds_max) partial++;
+      pts.push({ label: fmt.format(new Date(tm)), value: r[1], worlds: r[2], lo: r[3], hi: r[4], at: r[0] });
+      prevT = tm;
+    });
+    var out = [];
+    out.push(tiles([
+      [t("trk.popTotalAvg"), one(T.average), periodLabel(period)],
+      [t("trk.popTotalPeak"), T.highest ? num(Math.round(T.highest.total)) : "–", T.highest ? t("trk.popHourOf", { time: when(T.highest.hour) }) : null],
+      [t("trk.popTotalLow"), T.lowest ? num(Math.round(T.lowest.total)) : "–", T.lowest ? t("trk.popHourOf", { time: when(T.lowest.hour) }) : null],
+      [t("trk.popCoverage"), T.hours_in_period ? pct.format(Math.min(1, T.hours_covered / T.hours_in_period)) : "–", t("trk.popCoverageNote", { n: num(T.hours_covered), all: num(T.hours_all_worlds) })],
+    ]));
+    var label = unit === "hour" ? t("trk.legendHourAvg") : unit === "day" ? t("trk.legendDayAvgTotal") : t("trk.legendWeekAvgTotal");
+    out.push(chartBlock(t("trk.popTotalChart", { period: periodLabel(period) }),
+      lineChart(pts, { label: t("trk.popTotalAlt", { n: num(raw.length) }), tick: function (v) { return compact(Math.round(v)); } }),
+      [legendItem("trk-sw-line", label), legendItem("trk-sw-gap", t("trk.legendGapPop"))],
+      table([{ label: t("trk.col.time"), get: function (x) { return unit === "hour" ? when(x.at) : whenDay(x.at); } },
+             { label: t("trk.col.online"), num: true, get: function (x) { return one(x.value); } },
+             unit === "hour" ? null : { label: t("trk.col.lowestHour"), num: true, get: function (x) { return one(x.lo); } },
+             unit === "hour" ? null : { label: t("trk.col.highestHour"), num: true, get: function (x) { return one(x.hi); } },
+             { label: t("trk.col.worldsCovered"), num: true, get: function (x) { return num(x.worlds); } }].filter(Boolean),
+        pts.filter(function (x) { return x.at; }).reverse())));
+    if (partial) out.push(h("p", { class: "field-hint", text: t("trk.popPartialNote", { n: num(partial), max: num(T.worlds_max) }) }));
+    return h("section", { class: "data-section" }, h("h2", { class: "trk-section-title" }, t("trk.popTotalTitle"), tag("derived")),
+      h("p", { class: "field-hint", text: t("trk.popTotalNote") }), rangeLine(T.from, T.to, T.recorded_since, { hour: "hourly", day: "daily", week: "weekly" }[unit]), out);
+  }
   function periodLabel(p) { return t("trk.popPeriod." + p); }
   function whenShort(iso) { var d = new Date(iso); return isNaN(d) ? "–" : new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(d); }
   function serverHour(hr) { return hr == null ? "–" : t("trk.serverHour", { h: (hr < 10 ? "0" : "") + hr }); }
@@ -995,11 +1320,12 @@
     var nowSum = fresh.reduce(function (s, w) { return s + w.latest.online; }, 0);
     var byNow = fresh.slice().sort(function (a, b) { return b.latest.online - a.latest.online; });
     var reliable = withAvg.filter(function (w) { return w.reliability !== "insufficient"; });
-    out.push(h("nav", { class: "trk-range", "aria-label": t("trk.period") }, POP_OVERVIEW.map(function (p) {
-      return h("a", { class: "chip", href: "?period=" + p + apiParam(), "aria-current": p === period ? "page" : null, text: periodLabel(p) });
-    })));
+    var notGood = withAvg.filter(function (w) { return w.reliability !== "good"; });
     out.push(h("p", { class: "field-hint", text: since ? t("trk.popSince", { date: when(since), days: num(maxDays) }) : t("trk.popNone") }));
-    if (reliable.length < withAvg.length || !withAvg.length) out.push(reliabilityNote(withAvg.length ? "limited" : "none", maxDays));
+    out.push(rangeLine(pop.from, pop.to, pop.recorded_since, pop.resolution === "day" ? "daily" : "hourly"));
+    if (pop.resolution === "day") out.push(h("p", { class: "field-hint", text: t("trk.popNoHourProfile") }));
+    // Announce short or patchy history whenever any world's figures rest on it (not only when some have under a day).
+    if (notGood.length || !withAvg.length) out.push(reliabilityNote(withAvg.length ? "limited" : "none", maxDays));
     out.push(tiles([
       [t("trk.popNowTotal"), fresh.length ? num(nowSum) : "–", fresh.length ? t("trk.popNowWorlds", { n: fresh.length, total: ws.length }) : null],
       [t("trk.popNowBusiest"), byNow.length ? byNow[0].name + " · " + num(byNow[0].latest.online) : "–"],
@@ -1020,30 +1346,31 @@
       bars(withAvg.slice(0, 15)),
       withAvg.some(function (w) { return w.reliability === "insufficient"; }) ? h("p", { class: "trk-legend" }, legendItem("trk-sw-bar", t("trk.legendAvg")), legendItem("trk-sw-thin", t("trk.legendFirstObs"))) : null,
       withAvg.length > 15 ? h("details", { class: "trk-data" }, h("summary", { text: t("trk.popBarsAll", { n: withAvg.length }) }), bars(withAvg.slice(15))) : null));
-    var sorted = withAvg.concat(ws.filter(function (w) { return withAvg.indexOf(w) < 0; }));
-    out.push(table([
-      { label: t("trk.col.world"), get: function (w) { return h("a", { href: worldHref(w.name, "&period=" + period) }, w.name); } },
-      { label: t("trk.col.current"), num: true, get: function (w) { return w.latest ? num(w.latest.online) : "–"; } },
-      { label: t("trk.col.checked"), get: function (w) { return w.latest ? whenShort(w.latest.at) : "–"; } },
-      { label: t("trk.col.average"), num: true, get: function (w) { return one(w.average); } },
-      { label: t("trk.col.highest"), num: true, get: function (w) { return num(w.highest); } },
-      { label: t("trk.col.lowest"), num: true, get: function (w) { return num(w.lowest); } },
-      { label: t("trk.col.peakHour"), get: function (w) { return serverHour(w.peak_hour); } },
-      { label: t("trk.col.quietHour"), get: function (w) { return serverHour(w.quiet_hour); } },
-      { label: t("trk.col.weekdayAvg"), num: true, get: function (w) { return one(w.weekday_average); } },
-      { label: t("trk.col.weekendAvg"), num: true, get: function (w) { return one(w.weekend_average); } },
-      { label: t("trk.col.snapshots"), num: true, get: function (w) { return num(w.snapshots); } },
-      { label: t("trk.col.data"), get: function (w) { return badge("pop_" + w.reliability); } },
-    ], sorted, t("trk.popTableCaption")));
+    var rel = { good: 3, limited: 2, insufficient: 1, none: 0 };
+    var popSort = (function () { try { return JSON.parse(sessionStorage.getItem("trk-pop-sort") || "null"); } catch (e) { return null; } })() || { key: "average", dir: "desc" };
+    out.push(sortTable([
+      { key: "world", label: t("trk.col.world"), value: function (w) { return w.name; }, get: function (w) { return h("a", { href: worldHref(w.name, "&period=" + period) }, w.name); } },
+      { key: "current", label: t("trk.col.current"), num: true, firstDir: "desc", value: function (w) { return w.latest ? w.latest.online : null; }, get: function (w) { return w.latest ? num(w.latest.online) : "–"; } },
+      { key: "checked", label: t("trk.col.checked"), firstDir: "desc", value: function (w) { return w.latest ? Date.parse(w.latest.at) : null; }, get: function (w) { return w.latest ? whenShort(w.latest.at) : "–"; } },
+      { key: "average", label: t("trk.col.average"), num: true, firstDir: "desc", value: function (w) { return w.average; }, get: function (w) { return one(w.average); } },
+      { key: "highest", label: t("trk.col.highest"), num: true, firstDir: "desc", value: function (w) { return w.highest; }, get: function (w) { return num(w.highest); } },
+      { key: "lowest", label: t("trk.col.lowest"), num: true, firstDir: "desc", value: function (w) { return w.lowest; }, get: function (w) { return num(w.lowest); } },
+      pop.resolution === "day" ? null : { key: "peak", label: t("trk.col.peakHour"), value: function (w) { return w.peak_hour; }, get: function (w) { return serverHour(w.peak_hour); } },
+      pop.resolution === "day" ? null : { key: "quiet", label: t("trk.col.quietHour"), value: function (w) { return w.quiet_hour; }, get: function (w) { return serverHour(w.quiet_hour); } },
+      { key: "weekday", label: t("trk.col.weekdayAvg"), num: true, firstDir: "desc", value: function (w) { return w.weekday_average; }, get: function (w) { return one(w.weekday_average); } },
+      { key: "weekend", label: t("trk.col.weekendAvg"), num: true, firstDir: "desc", value: function (w) { return w.weekend_average; }, get: function (w) { return one(w.weekend_average); } },
+      { key: "snapshots", label: t("trk.col.snapshots"), num: true, firstDir: "desc", value: function (w) { return w.snapshots; }, get: function (w) { return num(w.snapshots); } },
+      { key: "data", label: t("trk.col.data"), firstDir: "desc", value: function (w) { return rel[w.reliability]; }, get: function (w) { return badge("pop_" + w.reliability); } },
+    ].filter(Boolean), ws, t("trk.popTableCaption"), { key: popSort.key, dir: popSort.dir,
+      onChange: function (k, d) { try { sessionStorage.setItem("trk-pop-sort", JSON.stringify({ key: k, dir: d })); } catch (e) { /* not kept */ } } }));
     return h("section", { class: "data-section" }, h("h2", { class: "trk-section-title" }, t("trk.popTitle"), tag("derived")),
       h("p", { class: "field-hint", text: t("trk.popNote") }), out);
   }
 
   function populationDetail(pd, period, name) {
     var s = pd.summary, out = [], prev = pd.previous;
-    out.push(h("nav", { class: "trk-range", "aria-label": t("trk.period") }, POP_DETAIL.map(function (p) {
-      return h("a", { class: "chip", href: "?name=" + encodeURIComponent(name) + "&period=" + p + apiParam(), "aria-current": p === period ? "page" : null, text: periodLabel(p) });
-    })));
+    out.push(periodNav(period, function (p) { return "?name=" + encodeURIComponent(name) + "&period=" + p + apiParam(); }));
+    out.push(rangeLine(pd.from, pd.to, pd.recorded_since, { snapshot: "snapshot", hour: "hourly", day: "daily", month: "monthly" }[pd.series.unit]));
     out.push(h("p", { class: "field-hint", text: pd.recorded_since ? t("trk.popWorldSince", { date: when(pd.recorded_since), n: num(pd.snapshots_total) }) : t("trk.popNone") }));
     var rn = reliabilityNote(s.reliability, s.days_with_data);
     if (rn) out.push(rn);
@@ -1061,7 +1388,9 @@
     // History: the series with gaps where no complete check exists (never drawn as zero).
     var pts = [], unit = pd.series.unit, raw = pd.series.points;
     var fmtTime = new Intl.DateTimeFormat(LOCALE, { timeStyle: "short" }), fmtDay = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" });
-    if (unit === "day") {
+    if (unit === "month") {
+      raw.forEach(function (r) { pts.push({ label: r[0], value: r[1], lo: r[2], hi: r[3], at: r[0], isMonth: true }); });
+    } else if (unit === "day") {
       var byD = {};
       raw.forEach(function (r) { byD[r[0]] = r; });
       var first = raw.length ? raw[0][0] : null, last = raw.length ? raw[raw.length - 1][0] : null;
@@ -1076,8 +1405,8 @@
       });
     }
     out.push(chartBlock(t("trk.popHistoryChart", { period: periodLabel(period) }), lineChart(pts, { label: t("trk.popHistoryAlt", { n: num(s.snapshots) }), tick: function (v) { return num(Math.round(v)); } }),
-      [legendItem("trk-sw-line", t(unit === "snapshot" ? "trk.legendSnapshot" : unit === "hour" ? "trk.legendHourAvg" : "trk.legendDayAvg")), legendItem("trk-sw-gap", t("trk.legendGapPop"))],
-      table([{ label: t("trk.col.time"), get: function (x) { return x.at ? (x.isDay ? day(x.at) : when(x.at)) : "–"; } },
+      [legendItem("trk-sw-line", t(unit === "snapshot" ? "trk.legendSnapshot" : unit === "hour" ? "trk.legendHourAvg" : unit === "month" ? "trk.legendMonthAvg" : "trk.legendDayAvg")), legendItem("trk-sw-gap", t("trk.legendGapPop"))],
+      table([{ label: t("trk.col.time"), get: function (x) { return x.at ? (x.isMonth ? x.at : x.isDay ? whenDay(x.at + "T12:00:00Z") : when(x.at)) : "–"; } },
              { label: unit === "snapshot" ? t("trk.col.online") : t("trk.col.average"), num: true, get: function (x) { return x.value == null ? t("trk.noData") : one(x.value); } },
              unit === "snapshot" ? null : { label: t("trk.col.lowest"), num: true, get: function (x) { return x.lo == null ? "–" : num(x.lo); } },
              unit === "snapshot" ? null : { label: t("trk.col.highest"), num: true, get: function (x) { return x.hi == null ? "–" : num(x.hi); } }].filter(Boolean),
@@ -1109,19 +1438,22 @@
     if (name) return worldDetail(name);
     var period = POP_OVERVIEW.indexOf(params.get("period")) >= 0 ? params.get("period") : "30d";
     run(function () {
-      return Promise.all([api("worlds"), api("population?period=" + period).catch(function (e) { if (e.kind === "notfound") return null; throw e; })]).then(function (all) {
+      var soft = function (e) { if (e.kind === "notfound") return null; throw e; };
+      return Promise.all([api("worlds"), api("population?period=" + period).catch(soft), api("population/total?period=" + period).catch(soft)]).then(function (all) {
         var j = all[0];
         clear(root);
+        root.appendChild(periodNav(period, function (p) { return "?period=" + p + apiParam(); }));
+        if (all[2]) root.appendChild(populationTotal(all[2].data, period));
         if (all[1]) root.appendChild(populationOverview(all[1].data, period));
-        root.appendChild(h("section", { class: "data-section" }, h("h2", { class: "trk-section-title" }, t("trk.monitoringTitle"), tag("collected")), table([
-          { label: t("trk.col.world"), get: function (w) { return worldLink(w.name); } },
-          { label: t("trk.col.status"), get: function (w) { return badge(w.status === "online" ? "online" : "offline"); } },
-          { label: t("trk.col.online"), num: true, get: function (w) { return num(w.online); } },
-          { label: t("trk.col.lastPoll"), get: function (w) { return when(w.last_usable_poll); } },
-          { label: t("trk.col.pollsToday"), num: true, get: function (w) { return w.polls_today ? num(w.usable_polls_today) + " / " + num(w.polls_today) : "–"; } },
-          { label: t("trk.col.coverageYesterday"), num: true, get: function (w) { return w.roster_coverage_yesterday == null ? "–" : pct.format(w.roster_coverage_yesterday); } },
-          { label: t("trk.col.lastGeneration"), get: function (w) { return when(w.last_highscore_generation); } },
-        ], j.data, t("trk.worldsCaption"))));
+        root.appendChild(h("section", { class: "data-section" }, h("h2", { class: "trk-section-title" }, t("trk.monitoringTitle"), tag("collected")), sortTable([
+          { key: "world", label: t("trk.col.world"), value: function (w) { return w.name; }, get: function (w) { return worldLink(w.name); } },
+          { key: "status", label: t("trk.col.status"), value: function (w) { return w.status; }, get: function (w) { return badge(w.status === "online" ? "online" : "offline"); } },
+          { key: "online", label: t("trk.col.online"), num: true, firstDir: "desc", value: function (w) { return w.online; }, get: function (w) { return num(w.online); } },
+          { key: "poll", label: t("trk.col.lastPoll"), firstDir: "desc", value: function (w) { return w.last_usable_poll ? Date.parse(w.last_usable_poll) : null; }, get: function (w) { return freshText(w.last_usable_poll); } },
+          { key: "polls", label: t("trk.col.pollsToday"), num: true, firstDir: "desc", value: function (w) { return w.polls_today ? w.usable_polls_today / w.polls_today : null; }, get: function (w) { return w.polls_today ? num(w.usable_polls_today) + " / " + num(w.polls_today) : "–"; } },
+          { key: "coverage", label: t("trk.col.coverageYesterday"), num: true, firstDir: "desc", value: function (w) { return w.roster_coverage_yesterday; }, get: function (w) { return w.roster_coverage_yesterday == null ? "–" : pct.format(w.roster_coverage_yesterday); } },
+          { key: "generation", label: t("trk.col.lastGeneration"), firstDir: "desc", value: function (w) { return w.last_highscore_generation ? Date.parse(w.last_highscore_generation) : null; }, get: function (w) { return when(w.last_highscore_generation); } },
+        ], j.data, t("trk.worldsCaption"), { key: "world", dir: "asc" })));
         root.appendChild(sourceLine(j.meta));
       });
     });
@@ -1195,9 +1527,12 @@
         clear(root);
         root.appendChild(h("div", { class: "trk-head framed" }, h("h2", { class: "trk-name" }, t("trk.serviceStatus"), " ", badge(d.status)),
           h("dl", { class: "facts" },
-            h("div", null, h("dt", { text: t("trk.lastPollLabel") }), h("dd", { text: when(d.last_usable_roster_poll) })),
-            h("div", null, h("dt", { text: t("trk.lastSweep") }), h("dd", { text: when(d.last_complete_sweep) })),
+            h("div", null, h("dt", { text: t("trk.lastPollLabel") }), h("dd", null, freshText(d.last_usable_roster_poll, 900, 3600))),
+            h("div", null, h("dt", { text: t("trk.lastSweep") }), h("dd", null, freshText(d.last_complete_sweep, 3 * 3600, 12 * 3600))),
+            d.characters != null ? h("div", null, h("dt", { text: t("trk.charactersTracked") }), h("dd", { text: num(d.characters) })) : null,
+            d.worlds != null ? h("div", null, h("dt", { text: t("trk.worldsMonitored") }), h("dd", { text: num(d.worlds) })) : null,
             h("div", null, h("dt", { text: t("trk.vocationFilters") }), h("dd", { text: t("trk.filters." + d.vocation_filters) })))));
+        root.appendChild(h("p", { class: "field-hint", text: t("trk.freshLegend") }));
         root.appendChild(section(t("trk.alertsTitle"), d.alerts.length ? table([
           { label: t("trk.col.state"), get: function (a) { return badge(a.severity); } },
           { label: t("trk.col.note"), get: function (a) { return alertText(a.alert_key); } },
@@ -1214,12 +1549,13 @@
           { label: t("trk.col.complete"), num: true, get: function (r) { return num(r[1].complete || 0); } },
           { label: t("trk.col.other"), num: true, get: function (r) { var n = 0; Object.keys(r[1]).forEach(function (k) { if (k !== "complete") n += r[1][k]; }); return num(n); } },
         ], lists), t("trk.listsNote")));
-        root.appendChild(section(t("trk.jobsTitle"), table([
+        // Administrator detail (jobs, usage) is only in the private health answer; the public one leaves it out.
+        if (d.jobs) root.appendChild(section(t("trk.jobsTitle"), table([
           { label: t("trk.col.job"), get: function (r) { return r.job; } }, { label: t("trk.col.lastOk"), get: function (r) { return when(r.last_ok); } },
           { label: t("trk.col.failures"), num: true, get: function (r) { return num(r.consecutive_failures); } },
         ], d.jobs)));
         var u = d.usage;
-        root.appendChild(section(t("trk.usageTitle"), table([
+        if (u) root.appendChild(section(t("trk.usageTitle"), table([
           { label: t("trk.col.metric"), get: function (r) { return t("trk.metric." + r.k); } },
           { label: t("trk.col.monthToDate"), num: true, get: function (r) { return num(u.month_to_date[r.k]); } },
           { label: t("trk.col.projected"), num: true, get: function (r) { return u.projected_month[r.k] == null ? "–" : num(u.projected_month[r.k]); } },
@@ -1682,13 +2018,50 @@
   function houseLink(world, id, name) { return world && id != null ? h("a", { href: houseHref(world, id) }, name || String(id)) : (name || "–"); }
 
   function deathsPage() {
-    var world = params.get("world") || "";
+    var world = params.get("world") || "", cursor = params.get("cursor"), order = params.get("order") === "asc" ? "asc" : "desc", SIZE = 50;
+    var f = { from: params.get("from") || "", to: params.get("to") || "", min_level: params.get("min_level") || "", max_level: params.get("max_level") || "", killer: params.get("killer") || "" };
+    function link(next) {
+      var p = new URLSearchParams(), v = { world: world, order: order === "asc" ? "asc" : "" };
+      Object.keys(f).forEach(function (k) { v[k] = f[k]; });
+      Object.keys(next || {}).forEach(function (k) { v[k] = next[k]; });
+      Object.keys(v).forEach(function (k) { if (v[k]) p.set(k, v[k]); });
+      return "?" + p.toString() + apiParam();
+    }
+    var q = "deaths?limit=" + SIZE + "&order=" + order + (world ? "&world=" + encodeURIComponent(world) : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
+    Object.keys(f).forEach(function (k) { if (f[k]) q += "&" + k + "=" + encodeURIComponent(f[k]); });
     run(function () {
-      return api("deaths?limit=100" + (world ? "&world=" + encodeURIComponent(world) : "")).then(function (j) {
+      return api(q).then(function (j) {
         clear(root);
-        root.appendChild(h("div", { class: "trk-filters" }, worldSelect(world, function (w) { go({ world: w }); })));
+        var m = j.meta || {}, inputs = {};
+        function field(k, type, label, extra) {
+          inputs[k] = h("input", Object.assign({ class: "input", id: "trk-f-" + k, type: type, value: f[k] }, extra || {}));
+          return h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "trk-f-" + k, text: label }), inputs[k]);
+        }
+        var orderSel = h("select", { class: "input", id: "trk-f-order" }, h("option", { value: "desc", selected: order === "desc" ? true : null, text: t("trk.newestFirst") }),
+          h("option", { value: "asc", selected: order === "asc" ? true : null, text: t("trk.oldestFirst") }));
+        var ws = worldSelect(world, function () { /* applied with the form */ });
+        root.appendChild(h("form", { class: "trk-filters", onsubmit: function (e) {
+          e.preventDefault();
+          var next = { cursor: null, world: ws.querySelector("select").value, order: orderSel.value === "asc" ? "asc" : "" };
+          Object.keys(inputs).forEach(function (k) { next[k] = inputs[k].value.trim(); });
+          location.search = link(next).slice(1);
+        } }, ws,
+          h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "trk-f-order", text: t("trk.order") }), orderSel),
+          field("from", "date", t("trk.fromDay")), field("to", "date", t("trk.toDay")),
+          field("min_level", "number", t("trk.minLevel"), { min: "1", max: "99999", inputmode: "numeric" }),
+          field("max_level", "number", t("trk.maxLevel"), { min: "1", max: "99999", inputmode: "numeric" }),
+          field("killer", "search", t("trk.killerFilter"), { maxlength: "40" }),
+          h("button", { type: "submit", class: "btn btn-small", text: t("trk.applyFilters") }),
+          world || order === "asc" || Object.keys(f).some(function (k) { return f[k]; }) ? h("a", { class: "btn btn-small btn-quiet", href: "?" + apiParam().replace(/^&/, ""), text: t("trk.clearFilters") }) : null));
+        if (m.total != null) root.appendChild(h("dl", { class: "facts trk-facts" },
+          h("div", null, h("dt", { text: t("trk.recordsMatching") }), h("dd", { text: num(m.total) })),
+          h("div", null, h("dt", { text: t("trk.earliestRecorded") }), h("dd", { text: m.first ? when(m.first) : "–" })),
+          h("div", null, h("dt", { text: t("trk.latestRecorded") }), h("dd", { text: m.last ? when(m.last) : "–" }))));
+        var pg = pager(["deaths", world, order, JSON.stringify(f)].join("|"), cursor, m.next_cursor || null, function (c) { return link({ cursor: c }); }, { total: m.total, size: SIZE });
+        root.appendChild(countLine(m.total, j.data.length, pg.page || 1, SIZE));
         root.appendChild(j.data.length ? table(deathCols(true), j.data, t("trk.deathsTitle")) : empty(t("trk.deathsEmpty")));
-        root.appendChild(h("p", { class: "field-hint", text: t("trk.deathsNote") }));
+        root.appendChild(pg.node);
+        root.appendChild(h("p", { class: "field-hint", text: t("trk.deathsNoteAll") }));
         root.appendChild(sourceLine(j.meta));
       });
     });
@@ -1734,8 +2107,11 @@
 
   function houseDetail(world, id) {
     run(function () {
-      return api("houses/" + encodeURIComponent(world) + "/" + encodeURIComponent(id)).then(function (j) {
-        var d = j.data;
+      var hc = params.get("cursor");
+      return api("houses/" + encodeURIComponent(world) + "/" + encodeURIComponent(id) + "?limit=50" + (hc ? "&cursor=" + encodeURIComponent(hc) : "")).then(function (j) {
+        var d = j.data, hm = j.meta || {};
+        var hpg = pager(["house", world, id].join("|"), hc, hm.next_cursor || null, function (c) {
+          return (paths().houses || "houses/") + "?world=" + encodeURIComponent(world) + "&id=" + encodeURIComponent(id) + (c ? "&cursor=" + encodeURIComponent(c) : "") + apiParam(); }, { total: hm.total, size: 50 });
         clear(root);
         document.title = d.name + " – " + document.title;
         root.appendChild(h("p", null, h("a", { href: (paths().houses || "houses/") + "?world=" + encodeURIComponent(world) + apiParam(), text: "← " + t("trk.houses.back", { world: world }) })));
@@ -1747,6 +2123,8 @@
           { label: t("trk.col.time"), get: function (e) { return when(e.at); } },
           { label: t("trk.col.kind"), get: function (e) { return t("trk.houseEvent." + e.kind); } },
           { label: t("trk.col.data"), get: function (e) { return houseEventText(e); } }], d.history) : empty(t("js.empty")), t("trk.houses.historyNote")));
+        if (hm.total != null) root.appendChild(countLine(hm.total, d.history.length, hpg.page || 1, 50, hm.first ? t("trk.recordedSinceShort", { date: when(hm.first) }) : null));
+        root.appendChild(hpg.node);
         root.appendChild(sourceLine(j.meta));
       });
     });
