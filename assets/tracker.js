@@ -1687,7 +1687,7 @@
       return api("deaths?limit=100" + (world ? "&world=" + encodeURIComponent(world) : "")).then(function (j) {
         clear(root);
         root.appendChild(h("div", { class: "trk-filters" }, worldSelect(world, function (w) { go({ world: w }); })));
-        root.appendChild(j.data.length ? table(deathCols(true), j.data, t("pages.tracker-deaths.title")) : empty(t("trk.deathsEmpty")));
+        root.appendChild(j.data.length ? table(deathCols(true), j.data, t("trk.deathsTitle")) : empty(t("trk.deathsEmpty")));
         root.appendChild(h("p", { class: "field-hint", text: t("trk.deathsNote") }));
         root.appendChild(sourceLine(j.meta));
       });
@@ -1723,7 +1723,7 @@
             { label: t("trk.col.status"), get: function (x) { return x.status ? t("trk.house." + x.status) : "–"; } },
             { label: t("trk.col.bid"), num: true, get: function (x) { return x.status === "auctioned" ? num(x.current_bid) + (x.time_left ? " · " + x.time_left : "") : "–"; } },
             { label: t("trk.col.owner"), get: function (x) { return x.owner ? (x.owner.id ? charLink({ id: x.owner.id, name: x.owner.name }) : x.owner.name) : "–"; } },
-          ], list, t("pages.tracker-houses.title")) : empty(t("js.empty")));
+          ], list, t("trk.housesTitle")) : empty(t("js.empty")));
           root.appendChild(h("p", { class: "field-hint", text: t("trk.housesListNote") }));
           root.appendChild(sourceLine(j.meta));
           return null;
