@@ -94,6 +94,10 @@
     var d = new Date(s + "T12:00:00Z");
     return new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", timeZone: "UTC" }).format(d);
   }
+  function dayLong(s) {
+    if (!s) return "";
+    return new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(s + "T12:00:00Z"));
+  }
   function hours(sec) { return sec == null ? "–" : t("trk.hours", { n: (Math.round(sec / 360) / 10).toLocaleString(LOCALE) }); }
   function duration(sec) {
     if (sec == null) return "–";
@@ -532,83 +536,167 @@
   }
 
   // ---------------------------------------------------------------- charts
+  // One chart engine for every tracker chart (2026-12-02). The SVG is drawn at the width it is shown at (redrawn when that
+  // width changes), so text is never stretched or cropped; axes use rounded steps; days or polls without usable data
+  // are hatched bands, never zero; hovering or the arrow keys show the exact value of a slot.
+  //   barChart(points, opts): points [{label, title?, value, value2?, gap?, mark?}] - value2: an upper bound drawn
+  //     lighter behind the bar (activity); negative values go below the zero line (net XP change).
+  //   lineChart(points, opts): points [{label, title?, value}] - value null: no data (the line breaks).
+  //   opts: {label (text alternative), tick(v) (axis text), fmt(v)? (tooltip text, default tick), invert? (smaller
+  //     values on top: ranks), unit2? (tooltip label of value2)}
   var chartId = 0;
-  /**
-   * Bar chart over a list of slots (days). points: [{label, value, value2?, gap}] - gap: no usable data (hatched band),
-   * value2: an upper bound drawn lighter on top (activity). Negative values go below the axis (net XP change).
-   */
-  function barChart(points, opts) {
-    var W = 640, H = 200, P = { l: 56, r: 8, t: 10, b: 26 };
-    var id = "trk-hatch-" + (++chartId);
-    var vals = points.filter(function (p) { return !p.gap; }).map(function (p) { return Math.max(p.value || 0, p.value2 || 0); });
-    var lows = points.filter(function (p) { return !p.gap; }).map(function (p) { return Math.min(0, p.value || 0); });
-    var max = Math.max(1, Math.max.apply(null, vals.concat([0]))), min = Math.min(0, Math.min.apply(null, lows.concat([0])));
-    var y = function (v) { return P.t + (H - P.t - P.b) * (max - v) / (max - min || 1); };
-    var bw = (W - P.l - P.r) / Math.max(1, points.length);
-    var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, class: "trk-chart", role: "img", "aria-label": opts.label, preserveAspectRatio: "none" });
-    var defs = svgEl("defs"), pat = svgEl("pattern", { id: id, width: "6", height: "6", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
-    pat.appendChild(svgEl("rect", { width: "6", height: "6", class: "trk-gap-bg" }));
-    pat.appendChild(svgEl("line", { x1: "0", y1: "0", x2: "0", y2: "6", class: "trk-gap-line" }));
-    defs.appendChild(pat); svg.appendChild(defs);
-    [max, (max + min) / 2, min].forEach(function (v) {
-      svg.appendChild(svgEl("line", { x1: P.l, x2: W - P.r, y1: y(v), y2: y(v), class: "trk-grid" }));
-      var tx = svgEl("text", { x: P.l - 6, y: y(v) + 4, class: "trk-tick", "text-anchor": "end" }); tx.textContent = opts.tick(v); svg.appendChild(tx);
-    });
-    svg.appendChild(svgEl("line", { x1: P.l, x2: W - P.r, y1: y(0), y2: y(0), class: "trk-axis" }));
-    points.forEach(function (p, i) {
-      var x = P.l + i * bw;
-      if (p.gap) { svg.appendChild(svgEl("rect", { x: x, y: P.t, width: Math.max(1, bw - 1), height: H - P.t - P.b, fill: "url(#" + id + ")", class: "trk-gap" })); return; }
-      if (p.value2 != null && p.value2 > (p.value || 0)) svg.appendChild(svgEl("rect", { x: x + bw * 0.15, y: y(p.value2), width: bw * 0.7, height: Math.max(0, y(p.value || 0) - y(p.value2)), class: "trk-bar-max" }));
-      var v = p.value || 0;
-      svg.appendChild(svgEl("rect", { x: x + bw * 0.15, y: Math.min(y(v), y(0)), width: bw * 0.7, height: Math.max(v ? 1 : 0, Math.abs(y(v) - y(0))), class: v < 0 ? "trk-bar trk-bar-neg" : "trk-bar" }));
-      // A marked slot (e.g. the day the creature was boosted): a dot above its bar.
-      if (p.mark) svg.appendChild(svgEl("circle", { cx: x + bw / 2, cy: Math.max(P.t + 3, Math.min(y(v), y(0)) - 5), r: Math.max(2, Math.min(4, bw * 0.3)), class: "trk-mark" }));
-    });
-    var step = Math.max(1, Math.ceil(points.length / 8));
-    points.forEach(function (p, i) {
-      if (i % step) return;
-      var tx = svgEl("text", { x: P.l + i * bw + bw / 2, y: H - 8, class: "trk-tick", "text-anchor": "middle" }); tx.textContent = p.label; svg.appendChild(tx);
-    });
-    return svg;
+  function niceStep(span, count) {
+    var raw = span / Math.max(1, count), mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), n = raw / mag;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
   }
+  function niceScale(lo, hi, count, integers) {
+    if (!(isFinite(lo) && isFinite(hi))) { lo = 0; hi = 1; }
+    if (lo === hi) { var d = Math.abs(lo) * 0.05 || 1; lo -= d; hi += d; }
+    var step = niceStep(hi - lo, count);
+    if (integers) step = Math.max(1, Math.round(step));
+    var a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, ticks = [];
+    for (var v = a; v <= b + step / 2; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
+    return { lo: a, hi: b, ticks: ticks };
+  }
+  function textW(s) { return String(s).length * 6.4 + 2; }
+  function chartFrame(kind, points, opts) {
+    var box = h("div", { class: "trk-chart-box" });
+    var tip = h("div", { class: "trk-tip", hidden: true });
+    var current = drawChart(kind, points, opts, 640, box, tip);
+    box.appendChild(current);
+    box.appendChild(tip);
+    if (window.ResizeObserver) {
+      var lastW = 640;
+      new ResizeObserver(function (entries) {
+        var w = Math.round(entries[0].contentRect.width);
+        if (w < 120 || Math.abs(w - lastW) < 4) return;
+        lastW = w;
+        var next = drawChart(kind, points, opts, w, box, tip);
+        box.replaceChild(next, current);
+        current = next;
+      }).observe(box);
+    }
+    return box;
+  }
+  function barChart(points, opts) { return chartFrame("bar", points, opts); }
+  function lineChart(points, opts) { return chartFrame("line", points, opts); }
 
-  /** Line chart (rank: smaller is better, drawn upwards). Missing points break the line and show as hatched bands. */
-  function lineChart(points, opts) {
-    var W = 640, H = 180, P = { l: 56, r: 8, t: 10, b: 26 };
-    var id = "trk-hatch-" + (++chartId);
-    var vals = points.filter(function (p) { return p.value != null; }).map(function (p) { return p.value; });
-    var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, class: "trk-chart", role: "img", "aria-label": opts.label, preserveAspectRatio: "none" });
-    var defs = svgEl("defs"), pat = svgEl("pattern", { id: id, width: "6", height: "6", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
-    pat.appendChild(svgEl("rect", { width: "6", height: "6", class: "trk-gap-bg" }));
-    pat.appendChild(svgEl("line", { x1: "0", y1: "0", x2: "0", y2: "6", class: "trk-gap-line" }));
-    defs.appendChild(pat); svg.appendChild(defs);
-    if (!vals.length) return svg;
-    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
-    if (lo === hi) { lo = Math.max(0, lo - 1); hi = hi + 1; }
-    var inv = !!opts.invert;
-    var y = function (v) { var f = (v - lo) / (hi - lo); return P.t + (H - P.t - P.b) * (inv ? f : 1 - f); };
-    var n = points.length, dx = (W - P.l - P.r) / Math.max(1, n - 1 || 1);
-    var x = function (i) { return P.l + (n === 1 ? (W - P.l - P.r) / 2 : i * dx); };
-    [lo, hi].forEach(function (v) {
-      svg.appendChild(svgEl("line", { x1: P.l, x2: W - P.r, y1: y(v), y2: y(v), class: "trk-grid" }));
-      var tx = svgEl("text", { x: P.l - 6, y: y(v) + 4, class: "trk-tick", "text-anchor": "end" }); tx.textContent = opts.tick(v); svg.appendChild(tx);
+  function drawChart(kind, points, opts, W, box, tip) {
+    var H = W < 520 ? 210 : 250, id = "trk-c" + (++chartId), n = Math.max(1, points.length);
+    var fmt = opts.fmt || opts.tick, isBar = kind === "bar";
+    var known = points.filter(function (p) { return isBar ? !p.gap : p.value != null; });
+    var vals = [];
+    known.forEach(function (p) { vals.push(p.value || 0); if (p.value2 != null) vals.push(p.value2); });
+    var integers = vals.every(function (v) { return Math.round(v) === v; });
+    var lo = vals.length ? Math.min.apply(null, vals) : 0, hi = vals.length ? Math.max.apply(null, vals) : 1;
+    if (isBar) { lo = Math.min(0, lo); hi = Math.max(0, hi); if (hi === lo) hi = 1; }
+    else { var pad = (hi - lo) * 0.08; lo -= pad; hi += pad; }
+    var sc = niceScale(lo, hi, W < 520 ? 3 : 4, integers);
+    if (!isBar && vals.length && Math.min.apply(null, vals) >= 0 && sc.lo < 0) { sc = niceScale(0, hi, W < 520 ? 3 : 4, integers); }
+    var labels = sc.ticks.map(function (v) { return opts.tick(v); });
+    var P = { l: Math.max(34, Math.max.apply(null, labels.map(textW)) + 12), r: 14, t: 14, b: 30 };
+    var PW = W - P.l - P.r, PH = H - P.t - P.b, slot = PW / n, inv = !!opts.invert;
+    var y = function (v) { var f = (v - sc.lo) / ((sc.hi - sc.lo) || 1); return P.t + PH * (inv ? f : 1 - f); };
+    var cx = function (i) { return P.l + (i + 0.5) * slot; };
+    var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, class: "trk-chart trk-chart-" + kind, role: "img", "aria-label": opts.label, tabindex: "0" });
+    var defs = svgEl("defs");
+    var pat = svgEl("pattern", { id: id + "-h", width: "8", height: "8", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+    pat.appendChild(svgEl("rect", { width: "8", height: "8", class: "trk-gap-bg" }));
+    pat.appendChild(svgEl("line", { x1: "0", y1: "0", x2: "0", y2: "8", class: "trk-gap-line" }));
+    var grad = svgEl("linearGradient", { id: id + "-g", x1: "0", y1: "0", x2: "0", y2: "1" });
+    grad.appendChild(svgEl("stop", { offset: "0%", class: "trk-area-top" }));
+    grad.appendChild(svgEl("stop", { offset: "100%", class: "trk-area-bottom" }));
+    defs.appendChild(pat); defs.appendChild(grad); svg.appendChild(defs);
+    // Grid and value axis.
+    sc.ticks.forEach(function (v, i) {
+      svg.appendChild(svgEl("line", { x1: P.l, x2: W - P.r, y1: y(v), y2: y(v), class: v === 0 && isBar ? "trk-axis" : "trk-grid" }));
+      var tx = svgEl("text", { x: P.l - 8, y: y(v) + 4, class: "trk-tick", "text-anchor": "end" }); tx.textContent = labels[i]; svg.appendChild(tx);
     });
-    var d = "", pen = false;
+    // Gaps: one band per slot for bars (each day says it has no data), merged runs for lines; long runs say so.
+    var runs = [], run = null;
     points.forEach(function (p, i) {
-      if (p.value == null) {
-        pen = false;
-        svg.appendChild(svgEl("rect", { x: x(i) - dx / 2, y: P.t, width: Math.max(2, dx), height: H - P.t - P.b, fill: "url(#" + id + ")", class: "trk-gap" }));
-        return;
-      }
-      d += (pen ? " L" : " M") + x(i).toFixed(1) + " " + y(p.value).toFixed(1);
-      pen = true;
+      var g = isBar ? !!p.gap : p.value == null;
+      if (g) { if (run && run.b === i - 1) run.b = i; else { run = { a: i, b: i }; runs.push(run); } }
     });
-    svg.appendChild(svgEl("path", { d: d.trim(), class: "trk-line" }));
-    points.forEach(function (p, i) { if (p.value != null) svg.appendChild(svgEl("circle", { cx: x(i), cy: y(p.value), r: n > 60 ? 1.5 : 3, class: "trk-dot" })); });
-    var step = Math.max(1, Math.ceil(n / 8));
+    if (isBar) points.forEach(function (p, i) { if (p.gap) svg.appendChild(svgEl("rect", { x: P.l + i * slot, y: P.t, width: Math.max(1, slot), height: PH, fill: "url(#" + id + "-h)", class: "trk-gap" })); });
+    else runs.forEach(function (r) { svg.appendChild(svgEl("rect", { x: P.l + r.a * slot, y: P.t, width: (r.b - r.a + 1) * slot, height: PH, fill: "url(#" + id + "-h)", class: "trk-gap" })); });
+    runs.forEach(function (r) {
+      var w = (r.b - r.a + 1) * slot;
+      if (w < 96) return;
+      var tl = svgEl("text", { x: P.l + (r.a + (r.b - r.a + 1) / 2) * slot, y: P.t + PH / 2 + 4, class: "trk-gap-label", "text-anchor": "middle" });
+      tl.textContent = t("trk.chartNoData"); svg.appendChild(tl);
+    });
+    if (isBar) {
+      var bw = Math.max(1, Math.min(slot * 0.68, 46)), rx = Math.min(4, bw / 4), zero = y(0);
+      points.forEach(function (p, i) {
+        if (p.gap) return;
+        var x = cx(i) - bw / 2;
+        if (p.value2 != null && p.value2 > (p.value || 0)) svg.appendChild(svgEl("rect", { x: x, y: y(p.value2), width: bw, height: Math.max(0, y(p.value || 0) - y(p.value2)), rx: rx, class: "trk-bar-max" }));
+        var v = p.value || 0, top = Math.min(y(v), zero), hgt = Math.max(v ? 1.5 : 0, Math.abs(y(v) - zero));
+        svg.appendChild(svgEl("rect", { x: x, y: top, width: bw, height: hgt, rx: hgt > 2 * rx ? rx : 0, class: v < 0 ? "trk-bar trk-bar-neg" : "trk-bar" }));
+        if (p.mark) svg.appendChild(svgEl("circle", { cx: cx(i), cy: Math.max(P.t + 4, top - 6), r: Math.max(2.5, Math.min(4.5, bw * 0.3)), class: "trk-mark" }));
+      });
+    } else {
+      // Continuous segments: an area under each, then the line, then dots (all of them on short series, the last always).
+      var segs = [], seg = null;
+      points.forEach(function (p, i) { if (p.value == null) { seg = null; return; } if (!seg) { seg = []; segs.push(seg); } seg.push(i); });
+      var floor = inv ? P.t : P.t + PH;
+      segs.forEach(function (sg) {
+        var d = sg.map(function (i, k) { return (k ? "L" : "M") + cx(i).toFixed(1) + " " + y(points[i].value).toFixed(1); }).join(" ");
+        if (sg.length > 1 && !inv) svg.appendChild(svgEl("path", { d: d + " L" + cx(sg[sg.length - 1]).toFixed(1) + " " + floor + " L" + cx(sg[0]).toFixed(1) + " " + floor + " Z", fill: "url(#" + id + "-g)", class: "trk-area" }));
+        svg.appendChild(svgEl("path", { d: d, class: "trk-line" }));
+      });
+      var many = known.length > Math.max(24, PW / 14);
+      points.forEach(function (p, i) {
+        if (p.value == null) return;
+        var lastPt = i === points.length - 1 || points.slice(i + 1).every(function (q) { return q.value == null; });
+        if (!many || lastPt) svg.appendChild(svgEl("circle", { cx: cx(i), cy: y(p.value), r: lastPt ? 4.5 : 3, class: lastPt ? "trk-dot trk-dot-last" : "trk-dot" }));
+      });
+    }
+    // Slot axis: as many labels as fit.
+    var widest = Math.max.apply(null, [40].concat(points.map(function (p) { return p.label ? textW(p.label) : 0; })));
+    var room = Math.max(1, Math.floor(PW / (widest + 14))), step = Math.max(1, Math.ceil(n / room));
     points.forEach(function (p, i) {
-      if (i % step) return;
-      var tx = svgEl("text", { x: x(i), y: H - 8, class: "trk-tick", "text-anchor": i === 0 ? "start" : i >= n - step ? "end" : "middle" }); tx.textContent = p.label; svg.appendChild(tx);
+      if (i % step || !p.label) return;
+      var x = cx(i), half = textW(p.label) / 2, anchor = x - half < 2 ? "start" : x + half > W - 2 ? "end" : "middle";
+      var tx = svgEl("text", { x: anchor === "start" ? Math.max(2, x - slot / 2) : anchor === "end" ? W - 2 : x, y: H - 9, class: "trk-tick", "text-anchor": anchor });
+      tx.textContent = p.label; svg.appendChild(tx);
+    });
+    // Hover and keyboard: a crosshair on the slot and its exact value.
+    var cross = svgEl("line", { x1: 0, x2: 0, y1: P.t, y2: P.t + PH, class: "trk-cross", visibility: "hidden" });
+    var ring = svgEl("circle", { r: 6, class: "trk-ring", visibility: "hidden" });
+    svg.appendChild(cross); svg.appendChild(ring);
+    var focus = -1;
+    function show(i) {
+      if (i < 0 || i >= points.length) return;
+      focus = i;
+      var p = points[i], x = cx(i), gap = isBar ? p.gap : p.value == null;
+      cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
+      if (!gap) { ring.setAttribute("cx", x); ring.setAttribute("cy", y(isBar ? (p.value || 0) : p.value)); ring.setAttribute("visibility", "visible"); } else ring.setAttribute("visibility", "hidden");
+      clear(tip);
+      tip.appendChild(h("span", { class: "trk-tip-title", text: p.title || p.label || "" }));
+      tip.appendChild(h("strong", { class: "trk-tip-value", text: gap ? (p.note || t("trk.chartNoData")) : fmt(p.value || 0) }));
+      if (!gap && p.value2 != null && opts.unit2) tip.appendChild(h("span", { class: "trk-tip-sub", text: opts.unit2 + ": " + fmt(p.value2) }));
+      tip.hidden = false;
+      var bw2 = box.clientWidth || W, px = x / W * bw2;
+      tip.style.left = Math.min(Math.max(px, 70), bw2 - 70) + "px";
+      tip.style.top = Math.max(0, (gap ? P.t : y(isBar ? Math.max(p.value || 0, p.value2 || 0) : p.value)) / H * (box.clientHeight || H) - 8) + "px";
+    }
+    function hide() { focus = -1; tip.hidden = true; cross.setAttribute("visibility", "hidden"); ring.setAttribute("visibility", "hidden"); }
+    svg.addEventListener("pointermove", function (e) {
+      var r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
+      if (x < P.l || x > W - P.r) { hide(); return; }
+      show(Math.min(points.length - 1, Math.max(0, Math.floor((x - P.l) / slot))));
+    });
+    svg.addEventListener("pointerleave", hide);
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("focus", function () { show(focus >= 0 ? focus : points.length - 1); });
+    svg.addEventListener("keydown", function (e) {
+      var k = e.key;
+      if (k === "ArrowLeft" || k === "ArrowRight" || k === "Home" || k === "End") {
+        e.preventDefault();
+        show(k === "Home" ? 0 : k === "End" ? points.length - 1 : Math.min(points.length - 1, Math.max(0, (focus < 0 ? points.length - 1 : focus) + (k === "ArrowLeft" ? -1 : 1))));
+      } else if (k === "Escape") hide();
     });
     return svg;
   }
@@ -780,7 +868,7 @@
     var days = daysBetween(xp.from, xp.to);
     var byDay = {};
     xp.daily.forEach(function (x) { byDay[x.day] = x; });
-    var xpPts = days.map(function (x) { var v = byDay[x]; return { label: day(x), day: x, value: v && v.tier === "exact" ? v.net_xp_change : null, gap: !(v && v.tier === "exact") }; });
+    var xpPts = days.map(function (x) { var v = byDay[x]; return { title: dayLong(x), label: day(x), day: x, value: v && v.tier === "exact" ? v.net_xp_change : null, gap: !(v && v.tier === "exact") }; });
     var exact = xpPts.filter(function (x) { return !x.gap; });
     var total = exact.reduce(function (s, x) { return s + x.value; }, 0);
     var actBy = {};
@@ -792,10 +880,10 @@
     });
     var collected = {};
     (act.coverage || []).forEach(function (c) { collected[c.day] = c.roster_coverage; });
-    var actPts = days.map(function (x) { var a = actBy[x]; return { label: day(x), day: x, value: a ? a.online_min_s / 3600 : 0, value2: a ? a.online_max_s / 3600 : null, gap: !a && !collected[x], a: a, cov: collected[x] }; });
+    var actPts = days.map(function (x) { var a = actBy[x]; return { title: dayLong(x), label: day(x), day: x, value: a ? a.online_min_s / 3600 : 0, value2: a ? a.online_max_s / 3600 : null, gap: !a && !collected[x], a: a, cov: collected[x] }; });
     var observed = 0, sessionsN = 0;
     actPts.forEach(function (x) { if (x.a) { observed += x.a.online_min_s; sessionsN += x.a.sessions; } });
-    var levels = days.map(function (x) { return { day: x, label: day(x), value: actBy[x] && actBy[x].level_end != null ? actBy[x].level_end : null }; });
+    var levels = days.map(function (x) { return { title: dayLong(x), day: x, label: day(x), value: actBy[x] && actBy[x].level_end != null ? actBy[x].level_end : null }; });
     var known = levels.filter(function (x) { return x.value != null; });
 
     // Overview of the record.
@@ -830,7 +918,7 @@
     });
     out.push(sec(t("trk.xpTitle"), [
       h("p", { class: "trk-total" }, h("strong", { text: exact.length ? net(total) : "–" }), " ", t("trk.netXpOver", { n: exact.length, total: days.length })),
-      chartBlock(t("trk.xpChart"), barChart(xpPts, { label: t("trk.xpChartAlt", { n: exact.length, total: days.length }), tick: function (v) { return compact(v); } }),
+      chartBlock(t("trk.xpChart"), barChart(xpPts, { label: t("trk.xpChartAlt", { n: exact.length, total: days.length }), tick: function (v) { return compact(v); }, fmt: function (v) { return net(v); } }),
         [legendItem("trk-sw-bar", t("trk.legendNet")), legendItem("trk-sw-neg", t("trk.legendNeg")), legendItem("trk-sw-gap", t("trk.legendGapXp"))],
         table([{ label: t("trk.col.day"), get: function (x) { return day(x.day); } }, { label: t("trk.col.netXp"), num: true, get: function (x) { return x.gap ? t("trk.noData") : net(x.value); } }], xpPts)),
       periods.length ? table([
@@ -849,7 +937,7 @@
     var ups = [];
     for (var i = 1; i < known.length; i++) if (known[i].value !== known[i - 1].value) ups.push({ day: known[i].day, from: known[i - 1].value, to: known[i].value });
     out.push(sec(t("trk.levelTitle"), known.length ? [
-      chartBlock(t("trk.levelChart"), lineChart(levels, { label: t("trk.levelChartAlt", { n: known.length }), tick: function (v) { return num(Math.round(v)); } }),
+      chartBlock(t("trk.levelChart"), lineChart(levels, { label: t("trk.levelChartAlt", { n: known.length }), tick: function (v) { return num(Math.round(v)); }, fmt: function (v) { return t("trk.levelN", { n: num(v) }); } }),
         [legendItem("trk-sw-line", t("trk.legendLevel")), legendItem("trk-sw-gap", t("trk.legendGapLevel"))],
         table([{ label: t("trk.col.day"), get: function (x) { return day(x.day); } }, { label: t("trk.col.level"), num: true, get: function (x) { return x.value == null ? t("trk.noData") : num(x.value); } }], levels)),
       ups.length ? h("details", { class: "trk-data" }, h("summary", { text: t("trk.levelChanges", { n: ups.length }) }), table([
@@ -861,14 +949,14 @@
     // Rank history (start-of-day snapshot), separate from XP.
     var rankBy = {};
     xp.rank_history.forEach(function (x) { if (x.list === "all") rankBy[x.day] = x; });
-    var rankPts = days.map(function (x) { return { label: day(x), day: x, value: rankBy[x] ? rankBy[x].rank : null }; });
-    out.push(sec(t("trk.rankTitle"), chartBlock(t("trk.rankChart"), lineChart(rankPts, { invert: false, label: t("trk.rankChartAlt"), tick: function (v) { return "#" + num(Math.round(v)); } }),
+    var rankPts = days.map(function (x) { return { title: dayLong(x), label: day(x), day: x, value: rankBy[x] ? rankBy[x].rank : null }; });
+    out.push(sec(t("trk.rankTitle"), chartBlock(t("trk.rankChart"), lineChart(rankPts, { invert: true, label: t("trk.rankChartAlt"), tick: function (v) { return "#" + num(Math.round(v)); } }),
       [legendItem("trk-sw-line", t("trk.legendRank")), legendItem("trk-sw-gap", t("trk.legendGapRank"))],
       table([{ label: t("trk.col.day"), get: function (x) { return day(x.day); } }, { label: t("trk.col.rank"), num: true, get: function (x) { return x.value == null ? t("trk.noData") : "#" + num(x.value); } },
              { label: t("trk.col.xp"), num: true, get: function (x) { return rankBy[x.day] ? num(rankBy[x.day].value) : "–"; } }], rankPts)), t("trk.rankNote"), "collected"));
 
     // Activity per day.
-    out.push(sec(t("trk.activityTitle"), chartBlock(t("trk.activityChart"), barChart(actPts, { label: t("trk.activityChartAlt"), tick: function (v) { return t("trk.hShort", { n: Math.round(v * 10) / 10 }); } }),
+    out.push(sec(t("trk.activityTitle"), chartBlock(t("trk.activityChart"), barChart(actPts, { label: t("trk.activityChartAlt"), unit2: t("trk.col.upper"), tick: function (v) { return t("trk.hShort", { n: Math.round(v * 10) / 10 }); } }),
       [legendItem("trk-sw-bar", t("trk.legendObserved")), legendItem("trk-sw-max", t("trk.legendUpper")), legendItem("trk-sw-gap", t("trk.legendGapActivity"))],
       table([{ label: t("trk.col.day"), get: function (x) { return day(x.day); } }, { label: t("trk.col.observed"), num: true, get: function (x) { return x.gap ? t("trk.noData") : hours(x.a ? x.a.online_min_s : 0); } },
              { label: t("trk.col.upper"), num: true, get: function (x) { return x.a ? hours(x.a.online_max_s) : "–"; } }, { label: t("trk.col.sessions"), num: true, get: function (x) { return x.a ? num(x.a.sessions) : "–"; } },
@@ -1277,7 +1365,10 @@
       var tm = new Date(r[0]).getTime();
       if (prevT != null && tm - prevT > step * 1.5) pts.push({ label: "", value: null });
       if (T.worlds_max && r[2] < T.worlds_max) partial++;
-      pts.push({ label: fmt.format(new Date(tm)), value: r[1], worlds: r[2], lo: r[3], hi: r[4], at: r[0] });
+      // A point that covers under 90% of the worlds is a partial check, not a drop in players: drawn as a gap that says so.
+      var thin = T.worlds_max && r[2] < 0.9 * T.worlds_max;
+      pts.push({ label: fmt.format(new Date(tm)), title: unit === "hour" ? when(r[0]) : whenDay(r[0]), value: thin ? null : r[1], raw: r[1], worlds: r[2], lo: r[3], hi: r[4], at: r[0],
+        note: thin ? t("trk.popPartialPoint", { n: num(r[2]), max: num(T.worlds_max) }) : null });
       prevT = tm;
     });
     var out = [];
@@ -1289,10 +1380,10 @@
     ]));
     var label = unit === "hour" ? t("trk.legendHourAvg") : unit === "day" ? t("trk.legendDayAvgTotal") : t("trk.legendWeekAvgTotal");
     out.push(chartBlock(t("trk.popTotalChart", { period: periodLabel(period) }),
-      lineChart(pts, { label: t("trk.popTotalAlt", { n: num(raw.length) }), tick: function (v) { return compact(Math.round(v)); } }),
+      lineChart(pts, { label: t("trk.popTotalAlt", { n: num(raw.length) }), tick: function (v) { return compact(Math.round(v)); }, fmt: function (v) { return num(Math.round(v)); } }),
       [legendItem("trk-sw-line", label), legendItem("trk-sw-gap", t("trk.legendGapPop"))],
       table([{ label: t("trk.col.time"), get: function (x) { return unit === "hour" ? when(x.at) : whenDay(x.at); } },
-             { label: t("trk.col.online"), num: true, get: function (x) { return one(x.value); } },
+             { label: t("trk.col.online"), num: true, get: function (x) { return one(x.raw); } },
              unit === "hour" ? null : { label: t("trk.col.lowestHour"), num: true, get: function (x) { return one(x.lo); } },
              unit === "hour" ? null : { label: t("trk.col.highestHour"), num: true, get: function (x) { return one(x.hi); } },
              { label: t("trk.col.worldsCovered"), num: true, get: function (x) { return num(x.worlds); } }].filter(Boolean),
@@ -1388,6 +1479,8 @@
     // History: the series with gaps where no complete check exists (never drawn as zero).
     var pts = [], unit = pd.series.unit, raw = pd.series.points;
     var fmtTime = new Intl.DateTimeFormat(LOCALE, { timeStyle: "short" }), fmtDay = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" });
+    var fmtDayHour = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", hour: "numeric" });
+    var multiDay = raw.length > 1 && unit === "snapshot" && new Date(raw[raw.length - 1][0]) - new Date(raw[0][0]) > 36 * 3600000;
     if (unit === "month") {
       raw.forEach(function (r) { pts.push({ label: r[0], value: r[1], lo: r[2], hi: r[3], at: r[0], isMonth: true }); });
     } else if (unit === "day") {
@@ -1400,11 +1493,11 @@
       raw.forEach(function (r) {
         var tm = new Date(r[0]).getTime();
         if (prevT != null && tm - prevT > step * 3) pts.push({ label: "", value: null });
-        pts.push({ label: unit === "hour" ? fmtDay.format(new Date(tm)) : fmtTime.format(new Date(tm)), value: r[1], lo: r[2], hi: r[3], at: r[0] });
+        pts.push({ label: unit === "hour" ? fmtDay.format(new Date(tm)) : multiDay ? fmtDayHour.format(new Date(tm)) : fmtTime.format(new Date(tm)), title: when(r[0]), value: r[1], lo: r[2], hi: r[3], at: r[0] });
         prevT = tm;
       });
     }
-    out.push(chartBlock(t("trk.popHistoryChart", { period: periodLabel(period) }), lineChart(pts, { label: t("trk.popHistoryAlt", { n: num(s.snapshots) }), tick: function (v) { return num(Math.round(v)); } }),
+    out.push(chartBlock(t("trk.popHistoryChart", { period: periodLabel(period) }), lineChart(pts, { label: t("trk.popHistoryAlt", { n: num(s.snapshots) }), tick: function (v) { return num(Math.round(v)); }, fmt: one }),
       [legendItem("trk-sw-line", t(unit === "snapshot" ? "trk.legendSnapshot" : unit === "hour" ? "trk.legendHourAvg" : unit === "month" ? "trk.legendMonthAvg" : "trk.legendDayAvg")), legendItem("trk-sw-gap", t("trk.legendGapPop"))],
       table([{ label: t("trk.col.time"), get: function (x) { return x.at ? (x.isMonth ? x.at : x.isDay ? whenDay(x.at + "T12:00:00Z") : when(x.at)) : "–"; } },
              { label: unit === "snapshot" ? t("trk.col.online") : t("trk.col.average"), num: true, get: function (x) { return x.value == null ? t("trk.noData") : one(x.value); } },
