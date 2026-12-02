@@ -7,7 +7,10 @@
  *   in memory and in sessionStorage; the boosted creature and boss (config.expireAtServerSave) also expire at the next server save; after a failure the last good response is returned marked as stale;
  * - one retry for network errors, 429 and 5xx (Retry-After respected, at most 5 s); never for 4xx;
  * - every response is checked against the fields the site uses before it is handed out (schema check);
- * - errors are TFDataError objects with a kind: notfound, invalid, network, server, ratelimit, malformed, aborted.
+ * - errors are TFDataError objects with a kind: notfound, invalid, restricted (TibiaData error 9002: Tibia.com's restriction mode,
+ *   e.g. highscores by vocation), network, server, ratelimit, malformed, aborted, and TibiaData's own error code (code);
+ * - every answer carries dataAt: when TibiaData read the data from Tibia.com (information.timestamp, never later than the
+ *   fetch), which can be much older than the fetch because TibiaData caches too.
  *
  * Works in the browser (window.TFData) and in Node for the unit tests (module.exports = create).
  */
@@ -40,9 +43,9 @@
   var stats = { network: 0, cache: 0, shared: 0 };
   var PREFIX = "tf-api:";
 
-  function TFDataError(kind, message, status) {
+  function TFDataError(kind, message, status, code) {
     var e = new Error(message || kind);
-    e.name = "TFDataError"; e.kind = kind; e.status = status || 0;
+    e.name = "TFDataError"; e.kind = kind; e.status = status || 0; e.code = code || 0;
     return e;
   }
   function abortError() { return TFDataError("aborted", "The request was cancelled."); }
@@ -75,8 +78,17 @@
     newsarchive: function (j) { return listOrNull(j.news); },
     newsarticle: function (j) { return obj(j.news) && isNum(j.news.id); }
   };
+  // Answers that are well-formed but empty: TibiaData answers an unknown news id with 200 and an article without date or text.
+  var missing = {
+    newsarticle: function (j) { return !j.news.date && !j.news.content && !j.news.content_html; }
+  };
 
   function enc(s) { return encodeURIComponent(String(s).trim()); }
+  // Tibia world names are letters only. Anything else cannot exist and is answered without a request: TibiaData's firewall
+  // answers some of them (e.g. "<") with a 403 the browser cannot read, which would otherwise show as "TibiaData could not
+  // be reached" with a useless Try Again.
+  function isWorld(w) { return /^[A-Za-z]{2,30}$/.test(String(w == null ? "" : w).trim()); }
+  var worldArg = { world: 0, guilds: 0, houses: 0, house: 0, killstatistics: 0, highscores: 0 };
 
   /** Endpoint path and cache kind of each request the site makes. */
   var endpoints = {
@@ -112,12 +124,17 @@
       var raw = storage.getItem(PREFIX + url);
       if (!raw) return null;
       hit = JSON.parse(raw);
-      if (hit && typeof hit.t === "number" && "data" in hit) { memory.set(url, hit); return hit; }
+      if (hit && typeof hit.t === "number" && "data" in hit) { if (typeof hit.d !== "number") hit.d = dataTime(hit.data, hit.t); memory.set(url, hit); return hit; }
     } catch (e) { /* unreadable entry: ignore */ }
     return null;
   }
+  // When TibiaData read the data from Tibia.com: information.timestamp, capped at the fetch time (a clock ahead of ours).
+  function dataTime(data, fetched) {
+    var ts = data && data.information && Date.parse(data.information.timestamp);
+    return isFinite(ts) && ts > 0 ? Math.min(ts, fetched) : fetched;
+  }
   function writeCache(url, data) {
-    var entry = { t: now(), data: data };
+    var t = now(), entry = { t: t, d: dataTime(data, t), data: data };
     memory.set(url, entry);
     if (storage) {
       try { storage.setItem(PREFIX + url, JSON.stringify(entry)); }
@@ -134,12 +151,13 @@
 
   // ------------------------------------------------------------------ network
   function classify(status, body) {
-    var code = body && body.information && body.information.status;
-    var message = code && code.message;
-    if (status === 404) return TFDataError("notfound", message || "Not found", status);
-    if (status === 429) return TFDataError("ratelimit", message || "Too many requests", status);
-    if (status >= 500) return TFDataError("server", message || "Server error", status);
-    if (status >= 400) return TFDataError("invalid", message || "Invalid request", status);
+    var info = body && body.information && body.information.status;
+    var message = info && info.message, code = info && typeof info.error === "number" ? info.error : 0;
+    if (status === 404) return TFDataError("notfound", message || "Not found", status, code);
+    if (status === 429) return TFDataError("ratelimit", message || "Too many requests", status, code);
+    if (status >= 500) return TFDataError("server", message || "Server error", status, code);
+    if (code === 9002) return TFDataError("restricted", message || "Not available in restriction mode", status, code);
+    if (status >= 400) return TFDataError("invalid", message || "Invalid request", status, code);
     return null;
   }
 
@@ -185,20 +203,24 @@
   }
 
   /**
-   * get(name, args, {signal, force}) -> Promise<{data, fetchedAt, fromCache, stale, error}>
+   * get(name, args, {signal, force}) -> Promise<{data, fetchedAt, dataAt, fromCache, stale, error}>
    * Rejects with a TFDataError when there is no usable data (stale data is returned instead of failing).
    */
   function get(name, args, options) {
     options = options || {};
     var spec = endpoints[name];
     if (!spec) return Promise.reject(TFDataError("invalid", "Unknown endpoint " + name));
+    if (worldArg.hasOwnProperty(name)) {
+      var w = (args || [])[worldArg[name]];
+      if (!(name === "highscores" && (w == null || String(w).toLowerCase() === "all")) && !isWorld(w)) return Promise.reject(TFDataError("notfound", "No such world", 404));
+    }
     var parts = spec.apply(null, args || []);
     var url = base + parts[0], kind = parts[1];
     var maxAge = (ttl[kind] || 300) * 1000;
     var cached = readCache(url);
     if (!options.force && cached && fresh(cached, kind, maxAge)) {
       stats.cache++;
-      return Promise.resolve({ data: cached.data, fetchedAt: cached.t, fromCache: true, stale: false, url: url });
+      return Promise.resolve({ data: cached.data, fetchedAt: cached.t, dataAt: cached.d, fromCache: true, stale: false, url: url });
     }
     if (options.signal && options.signal.aborted) return Promise.reject(abortError());
 
@@ -209,6 +231,7 @@
       entry = { controller: controller, waiting: 0, promise: null };
       entry.promise = fetchWithRetry(url, controller && controller.signal).then(function (body) {
         if (!schemas[kind](body)) throw TFDataError("malformed", "The response does not have the expected fields.");
+        if (missing[kind] && missing[kind](body)) throw TFDataError("notfound", "Not found", 404);
         return writeCache(url, body);
       });
       entry.promise.then(function () { inflight.delete(url); }, function () { inflight.delete(url); });
@@ -228,12 +251,12 @@
       entry.promise.then(function (fresh) {
         if (done) return;
         done = true; entry.waiting--;
-        resolve({ data: fresh.data, fetchedAt: fresh.t, fromCache: false, stale: false, url: url });
+        resolve({ data: fresh.data, fetchedAt: fresh.t, dataAt: fresh.d, fromCache: false, stale: false, url: url });
       }, function (error) {
         if (done) return;
         done = true; entry.waiting--;
-        if (cached && error.kind !== "notfound" && error.kind !== "invalid" && error.kind !== "aborted") {
-          resolve({ data: cached.data, fetchedAt: cached.t, fromCache: true, stale: true, error: error, url: url });
+        if (cached && error.kind !== "notfound" && error.kind !== "invalid" && error.kind !== "restricted" && error.kind !== "aborted") {
+          resolve({ data: cached.data, fetchedAt: cached.t, dataAt: cached.d, fromCache: true, stale: true, error: error, url: url });
         } else reject(error);
       });
     });

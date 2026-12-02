@@ -116,10 +116,17 @@
   function api(path) {
     if (isStatic()) return staticApi(path);
     if (!API) return SOURCE === "hybrid" && STATIC ? fallBack(path) : Promise.reject(ApiError("unconfigured"));
-    return getJson(API + path).catch(function (e) {
+    return getJson(API + path).then(envelope).catch(function (e) {
       if (SOURCE === "hybrid" && STATIC && (e.kind === "network" || e.kind === "server")) return fallBack(path);
       throw e;
     });
+  }
+  // Every API answer is {data, meta} with data an object or a list; anything else (a proxy's page, a broken answer) is a
+  // server fault, so the hybrid source falls back to the published data and the pages show an error, never a crash.
+  // (Published 1.0 files are plain lists and are read by staticFile, not here.)
+  function envelope(j) {
+    if (!j || typeof j !== "object" || j.data === null || typeof j.data !== "object") throw ApiError("server");
+    return j;
   }
   function fallBack(path) {
     if (!fellBack) {
@@ -735,6 +742,8 @@
       api("search?q=" + encodeURIComponent(q) + "&limit=20").then(function (j) {
         clear(out);
         var d = j.data;
+        if (!d || !Array.isArray(d.exact)) throw ApiError("server");
+        if (!Array.isArray(d.matches)) d.matches = [];   // the 1.0 static layout has exact matches only
         if (!d.exact.length && !d.matches.length) { out.appendChild(empty(t("trk.noMatches", { name: q }))); return; }
         if (d.exact.length) {
           var distinct = {};
@@ -755,7 +764,7 @@
           { label: t("trk.col.world"), get: function (r) { return r.character.world; } },
         ], d.matches)));
         out.appendChild(sourceLine(j.meta));
-      }, function (e) { clear(out).appendChild(errorBox(e, function () { search(q); })); });
+      }).catch(function (e) { clear(out).appendChild(errorBox(e && e.kind ? e : ApiError("server"), function () { search(q); })); });
     }
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
@@ -768,8 +777,9 @@
     if (q0) { input.value = q0; search(q0); }
     clear(root);
     api("health").then(function (j) {
+      if (!j.data.status) throw ApiError("server");
       clear(root).appendChild(h("p", { class: "trk-status" }, badge(j.data.status), " ", t("trk.lastPoll", { time: when(j.data.last_usable_roster_poll) })));
-    }, function (e) { clear(root).appendChild(errorBox(e)); });
+    }).catch(function (e) { clear(root).appendChild(errorBox(e && e.kind ? e : ApiError("server"))); });
   }
 
   function rangeDays() { var r = parseInt(params.get("days"), 10); return RANGES.indexOf(r) >= 0 ? r : 30; }
@@ -1177,7 +1187,20 @@
 
   function character() {
     var id = params.get("id");
-    if (!id || !/^[0-9a-f-]{36}$/.test(id)) { clear(root).appendChild(errorBox({ kind: "invalid" })); return; }
+    // Opened without a character (the page itself, as listed in the menu and sitemap) or by name (?name=, a shared or typed
+    // address): the profile needs a character's record id, so the visitor is sent to the search or the directory.
+    if (!id) {
+      if (!available()) { clear(root).appendChild(errorBox({ kind: "unconfigured" })); return; }
+      var name = (params.get("name") || "").trim();
+      if (name && paths().hub) { location.replace(paths().hub + "?q=" + encodeURIComponent(name) + apiParam()); return; }
+      clear(root).appendChild(h("div", { class: "notice" },
+        h("p", { text: t("trk.pickCharacter") }),
+        h("p", { class: "trk-actions" },
+          h("a", { class: "btn btn-small", href: (paths().hub || "../") + (apiParam() ? "?" + apiParam().slice(1) : "") }, t("nav.item.trackerSearch")), " ",
+          h("a", { class: "btn btn-small btn-quiet", href: (paths().directory || "../directory/") + (apiParam() ? "?" + apiParam().slice(1) : "") }, t("nav.item.trackerDirectory")))));
+      return;
+    }
+    if (!/^[0-9a-f-]{36}$/.test(id)) { clear(root).appendChild(errorBox({ kind: "invalid" })); return; }
     if (HISTORY_VIEWS.indexOf(params.get("view")) >= 0) {
       if (isStatic()) { clear(root).appendChild(errorBox({ kind: "staticonly" })); return; }
       return characterHistoryView(id, params.get("view"));
@@ -1245,8 +1268,8 @@
   function worldSelect(selected, onChange) {
     var sel = h("select", { class: "input", id: "trk-world", onchange: function () { onChange(sel.value); } }, h("option", { value: "", text: t("trk.allWorlds") }));
     api("worlds").then(function (j) {
-      j.data.forEach(function (w) { sel.appendChild(h("option", { value: w.name, selected: w.name === selected ? true : null, text: w.name })); });
-    }, function () { /* the list stays "all worlds" */ });
+      (Array.isArray(j.data) ? j.data : []).forEach(function (w) { if (w && w.name) sel.appendChild(h("option", { value: w.name, selected: w.name === selected ? true : null, text: w.name })); });
+    }).catch(function () { /* the list stays "all worlds" */ });
     return h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "trk-world", text: t("trk.col.world") }), sel);
   }
   function go(next) {
@@ -2164,7 +2187,7 @@
     var world = params.get("world") || "", id = params.get("id"), town = params.get("town") || "", status = params.get("status") || "";
     if (world && id) { houseDetail(world, id); return; }
     run(function () {
-      var pick = world ? Promise.resolve(world) : api("worlds").then(function (j) { return j.data.length ? j.data[0].name : null; });
+      var pick = world ? Promise.resolve(world) : api("worlds").then(function (j) { return Array.isArray(j.data) && j.data.length ? j.data[0].name : null; });
       return pick.then(function (wn) {
         if (!wn) { clear(root).appendChild(empty(t("js.empty"))); return null; }
         return api("houses?world=" + encodeURIComponent(wn)).then(function (j) {

@@ -27,6 +27,12 @@
     return new Intl.DateTimeFormat(LOCALE, o).format(d);
   }
   function fmtTime(ms) { return new Intl.DateTimeFormat(LOCALE, { timeStyle: "short" }).format(new Date(ms)); }
+  // A time today, or date and time for anything older (TibiaData's cached data can be from an earlier day).
+  function fmtWhen(ms) {
+    var d = new Date(ms), n = new Date();
+    var today = d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+    return today ? fmtTime(ms) : new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" }).format(d);
+  }
   function yesNo(v) { return v ? t("js.yes") : t("js.no"); }
   // A no-break space shown as "Â " by the source (double-encoded) is a plain space.
   function tidy(s) { return String(s == null ? "" : s).replace(/Â /g, " "); }
@@ -92,19 +98,21 @@
   }
   function errorBox(error, retry) {
     var kind = error && error.kind || "network";
-    var msg = { notfound: "js.errNotFound", invalid: "js.errInvalid", network: "js.errNetwork", server: "js.errServer",
+    var msg = { notfound: "js.errNotFound", invalid: "js.errInvalid", restricted: "js.errRestricted", network: "js.errNetwork", server: "js.errServer",
                 ratelimit: "js.errRateLimit", malformed: "js.errMalformed" }[kind] || "js.errNetwork";
     return h("div", { class: "notice notice-error", role: "alert" },
       h("p", { class: "notice-title", text: t(kind === "notfound" ? "js.errNotFoundTitle" : "js.errTitle") }),
       h("p", { text: t(msg) }),
-      retry && kind !== "notfound" && kind !== "invalid" ? h("button", { type: "button", class: "btn btn-small", onclick: retry, text: t("js.retry") }) : null);
+      retry && kind !== "notfound" && kind !== "invalid" && kind !== "restricted" ? h("button", { type: "button", class: "btn btn-small", onclick: retry, text: t("js.retry") }) : null);
   }
   function empty(text) { return h("p", { class: "notice notice-empty", text: text || t("js.empty") }); }
-  // Every data view names its one source, TibiaData (owner's source standard of 2026-11-22: no other site is cited).
+  // Every data view names its one source, TibiaData (owner's source standard of 2026-11-22: no other site is cited), and when
+  // TibiaData read the data from Tibia.com (dataAt), which can be well before our fetch because TibiaData caches too.
   function sourceLine(result) {
+    var at = typeof result.dataAt === "number" ? result.dataAt : result.fetchedAt;
     return h("p", { class: "source-line" },
       t("js.dataBy") + " ", ext("https://tibiadata.com/", "TibiaData"), " · ",
-      h("span", { text: t("js.updated", { time: fmtTime(result.fetchedAt) }) }),
+      h("time", { datetime: new Date(at).toISOString(), text: t("js.dataFrom", { time: fmtWhen(at) }) }),
       result.stale ? h("strong", { class: "stale", text: " " + t("js.stale") }) : null);
   }
 
@@ -365,13 +373,15 @@
     var x = r && r.data ? BOOSTED[kind].pick(r.data) : null;
     return x && typeof x.name === "string" && x.name.trim() !== "" && BOOSTED[kind].valid(x) ? x : null;
   }
-  // A stale answer (TibiaData failed, the last cached one is handed out) is still today's only while no server save has passed
-  // since it was fetched: the boosted creature and boss change at server save. Without the formula, any stale answer counts as old.
+  // The boosted creature and boss change at server save. An answer is today's only while no server save has passed since TibiaData
+  // read it from Tibia.com (dataAt): a fresh fetch can still return TibiaData's cached copy from before the save, and a stale
+  // answer (TibiaData failed, our last copy is handed out) can be from yesterday. Without the formula, a stale answer counts as old.
   function fromEarlierDay(r) {
-    if (!r || !r.stale) return false;
+    if (!r) return false;
+    var at = typeof r.dataAt === "number" ? r.dataAt : r.fetchedAt;
     var F = window.TFFormulas;
-    if (!F || !F.FORMULAS || typeof r.fetchedAt !== "number") return true;
-    try { return F.FORMULAS.nextServerSave({ now: r.fetchedAt }).at <= Date.now(); } catch (e) { return true; }
+    if (!F || !F.FORMULAS || typeof at !== "number") return !!r.stale;
+    try { return F.FORMULAS.nextServerSave({ now: at }).at <= Date.now(); } catch (e) { return !!r.stale; }
   }
   function boostCard(kind, x, size) {
     return h("a", { class: "boost-card", href: (SITE.paths && SITE.paths.tibiaHash || "") + route(BOOSTED[kind].path(x)) },
@@ -404,7 +414,7 @@
       target.textContent = "";
       if (c) target.appendChild(boostCard("creature", c, 64));
       if (b) target.appendChild(boostCard("boss", b, 64));
-      target.appendChild(sourceLine({ fetchedAt: Math.min(res[0].fetchedAt, res[1].fetchedAt), stale: !!(res[0].stale || res[1].stale) }));
+      target.appendChild(sourceLine({ fetchedAt: Math.min(res[0].fetchedAt, res[1].fetchedAt), dataAt: Math.min(res[0].dataAt || res[0].fetchedAt, res[1].dataAt || res[1].fetchedAt), stale: !!(res[0].stale || res[1].stale) }));
     }, function (e) { if (e.kind !== "aborted") { target.textContent = ""; target.appendChild(errorBox(e, function () { renderBoosted(target, signal); })); } });
   }
 
