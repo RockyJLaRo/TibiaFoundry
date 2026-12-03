@@ -253,6 +253,23 @@
   // ---------------------------------------------------------------- footer: the current year (the build year is the fallback)
   Array.prototype.forEach.call(document.querySelectorAll("[data-year]"), function (el) { el.textContent = String(new Date().getFullYear()); });
 
+  // ---------------------------------------------------------------- menu links to a world's data view
+  // A link with data-world-route="guilds/{world}" (menus, section strip, home shortcuts) opens the world the visitor looked at
+  // last (tf-world, kept by the data views and the tracker); the build wrote the default world into its address.
+  function worldLinks() {
+    var w = read("tf-world");
+    if (!w) return;
+    document.querySelectorAll("a[data-world-route]").forEach(function (a) {
+      var href = a.getAttribute("href") || "", i = href.indexOf("#/");
+      if (i < 0) return;
+      a.setAttribute("href", href.slice(0, i) + "#/" + a.getAttribute("data-world-route").split("/").map(function (s) {
+        return encodeURIComponent(s === "{world}" ? w : s);
+      }).join("/"));
+    });
+  }
+  worldLinks();
+  window.TF.worldLinks = worldLinks;
+
   // ---------------------------------------------------------------- statistics opt-out (Legal page): stored as tf-analytics=off;
   // the layout's Google tag snippet reads it before configuring the tag. The browser's Global Privacy Control also turns it off.
   var toggle = document.querySelector("[data-analytics-toggle]");

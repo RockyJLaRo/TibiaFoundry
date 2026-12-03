@@ -80,6 +80,31 @@
   }
   function worldLink(name) { return name ? h("a", { href: (paths().worlds || "worlds/") + "?name=" + encodeURIComponent(name) + apiParam() }, name) : "–"; }
   function apiParam() { return (overrideApi ? "&api=" + encodeURIComponent(overrideApi) : "") + (overrideStatic ? "&static=" + encodeURIComponent(overrideStatic) : ""); }
+  /** A tracker page (key of TF_SITE.tracker.paths) with this query, keeping a localhost ?api= / ?static= override. */
+  function pageHref(key, query) { var s = (query || "") + apiParam(); if (s.charAt(0) === "&") s = s.slice(1); return (paths()[key] || "") + (s ? "?" + s : ""); }
+  /** The same subject as Tibia.com shows it now, on the Tibia data page (TibiaData): tibia/#/<path>. */
+  function liveHref(path) { return (SITE.paths && SITE.paths.tibia || "") + "#/" + String(path).split("/").map(encodeURIComponent).join("/"); }
+  // The world the visitor looked at last (tf-world), shared with the Tibia data views and the menus' world links.
+  function rememberedWorld() { try { return localStorage.getItem("tf-world") || ""; } catch (e) { return ""; } }
+  function rememberWorld(w) {
+    if (!w) return;
+    try { localStorage.setItem("tf-world", w); } catch (e) { /* not remembered */ }
+    if (TF.worldLinks) TF.worldLinks();
+  }
+  function liveWorld(w) { return w || rememberedWorld() || SITE.defaultWorld || "Antica"; }
+  /**
+   * "Data shown: Current Data | Recorded History" on the pages whose subject both halves of Community Data show: as Tibia.com
+   * shows it now (TibiaData) or as this tracker recorded it over time. current: "live" or "history". Also used by data-app.js
+   * (TFTracker.viewSwitch), so both halves show the same control.
+   */
+  function viewSwitch(current, live, recorded) {
+    function chip(kind, href, key) {
+      if (current === kind) return h("span", { class: "chip", "aria-current": "page", text: t(key) });
+      return href ? h("a", { class: "chip", href: href, text: t(key) }) : null;
+    }
+    return h("nav", { class: "view-switch", "aria-label": t("js.viewSwitch") }, h("span", { class: "view-switch-label", "aria-hidden": "true", text: t("js.viewSwitch") }),
+      h("span", { class: "view-switch-options" }, chip("live", live, "js.viewCurrent"), chip("history", recorded, "js.viewHistory")));
+  }
 
   // ---------------------------------------------------------------- formatting
   function num(n) { return n == null ? "–" : nf.format(n); }
@@ -734,10 +759,36 @@
     });
   }
 
+  // The character as Tibia.com shows it now (TibiaData, exact name), above the recorded matches of the same search.
+  function liveCard(box, q) {
+    if (!box || !window.TFData) return;
+    clear(box).appendChild(loading());
+    window.TFData.get("character", [q]).then(function (r) {
+      var c = r && r.data && r.data.character && r.data.character.character;
+      clear(box);
+      if (!c || !c.name) { box.appendChild(empty(t("trk.liveNone", { name: q }))); return; }
+      box.appendChild(h("section", { class: "trk-live framed", "aria-labelledby": "trk-live-h" },
+        h("h2", { id: "trk-live-h", text: t("trk.liveTitle") }),
+        h("p", null, h("strong", { text: c.name }), " · " + [c.level != null ? t("trk.levelN", { n: num(c.level) }) : null, c.vocation, c.world].filter(Boolean).join(" · ")),
+        h("p", null, h("a", { class: "btn btn-small btn-primary", href: liveHref("character/" + c.name) }, t("trk.liveOpen"), " ", icon("arrow-right")))));
+    }, function (e) {
+      clear(box);
+      var kind = e && e.kind;
+      if (kind === "aborted") return;
+      if (kind === "notfound" || kind === "invalid") { box.appendChild(empty(t("trk.liveNone", { name: q }))); return; }
+      box.appendChild(h("div", { class: "notice notice-error", role: "alert" }, h("p", { class: "notice-title", text: t("trk.liveTitle") }),
+        h("p", { text: t({ restricted: "js.errRestricted", ratelimit: "js.errRateLimit", server: "js.errServer", malformed: "js.errMalformed" }[kind] || "js.errNetwork") }),
+        h("button", { type: "button", class: "btn btn-small", onclick: function () { liveCard(box, q); }, text: t("js.retry") })));
+    });
+  }
+
   function hub() {
     var form = document.getElementById("trk-search-form"), input = document.getElementById("trk-search-q"), out = document.getElementById("trk-search-results");
+    var live = document.getElementById("trk-live-result");
     if (!form) return;
     function search(q) {
+      liveCard(live, q);
+      if (!available()) { clear(out); return; }   // not live yet: the current profile only (the notice below says why)
       clear(out).appendChild(loading());
       api("search?q=" + encodeURIComponent(q) + "&limit=20").then(function (j) {
         clear(out);
@@ -755,6 +806,7 @@
             { label: t("trk.col.character"), get: function (r) { return charLink(r.character); } },
             { label: t("trk.col.world"), get: function (r) { return r.character.world; } },
             { label: t("trk.col.level"), num: true, get: function (r) { return num(r.character.level); } },
+            { label: t("js.viewCurrent"), get: currentLink },
           ], d.exact), n > 1 ? t("trk.disambiguation", { n: n }) : null));
         }
         if (d.matches.length) out.appendChild(section(t("trk.matchesTitle"), table([
@@ -762,18 +814,21 @@
           { label: t("trk.col.status"), get: function (r) { return r.current ? t("trk.currentName") : t("trk.formerName"); } },
           { label: t("trk.col.character"), get: function (r) { return charLink(r.character); } },
           { label: t("trk.col.world"), get: function (r) { return r.character.world; } },
+          { label: t("js.viewCurrent"), get: currentLink },
         ], d.matches)));
         out.appendChild(sourceLine(j.meta));
       }).catch(function (e) { clear(out).appendChild(errorBox(e && e.kind ? e : ApiError("server"), function () { search(q); })); });
     }
+    // A record's current name as Tibia.com shows it now (a former name may belong to someone else by now).
+    function currentLink(r) { var c = r.character || {}; return c.name ? h("a", { href: liveHref("character/" + c.name), "aria-label": t("js.viewCurrent") + ": " + c.name }, c.name) : "–"; }
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
-      var q = input.value.trim();
+      var q = input.value.replace(/\s+/g, " ").trim();
       if (!q) return;
       history.replaceState(null, "", "?q=" + encodeURIComponent(q) + apiParam());
       search(q);
     });
-    var q0 = params.get("q");
+    var q0 = (params.get("q") || "").replace(/\s+/g, " ").trim();
     if (q0) { input.value = q0; search(q0); }
     clear(root);
     api("health").then(function (j) {
@@ -1191,8 +1246,18 @@
     // address): the profile needs a character's record id, so the visitor is sent to the search or the directory.
     if (!id) {
       if (!available()) { clear(root).appendChild(errorBox({ kind: "unconfigured" })); return; }
-      var name = (params.get("name") || "").trim();
-      if (name && paths().hub) { location.replace(paths().hub + "?q=" + encodeURIComponent(name) + apiParam()); return; }
+      var name = (params.get("name") || "").replace(/\s+/g, " ").trim(), nameWorld = params.get("world") || "";
+      if (name) {
+        // tracker/character/?name=X[&world=W] (the Tibia profile's Recorded History link, shared addresses): the record that has
+        // this name now, else the search for it (former names, other worlds, partial matches).
+        clear(root).appendChild(loading());
+        api("search?q=" + encodeURIComponent(name) + "&limit=20").then(function (j) {
+          var hit = ((j.data && j.data.exact) || []).filter(function (x) { return x.current && x.character && (!nameWorld || x.character.world === nameWorld); })[0];
+          if (hit) { location.replace(charHref(hit.character.id)); return; }
+          location.replace(pageHref("hub", "q=" + encodeURIComponent(name)));
+        }).catch(function () { location.replace(pageHref("hub", "q=" + encodeURIComponent(name))); });
+        return;
+      }
       clear(root).appendChild(h("div", { class: "notice" },
         h("p", { text: t("trk.pickCharacter") }),
         h("p", { class: "trk-actions" },
@@ -1211,6 +1276,7 @@
         clear(root);
         document.title = d.p.name + " – " + document.title;
         if (d.p.redirected) root.appendChild(h("p", { class: "notice", text: t("trk.redirected") }));
+        root.appendChild(viewSwitch("history", d.p.name ? liveHref("character/" + d.p.name) : null, null));
         root.appendChild(profileHead(d.p));
         if (isStatic() && d.xp.from > d.from) root.appendChild(h("p", { class: "field-hint", text: t("trk.staticRange", { from: day(d.xp.from) }) }));
         root.appendChild(h("nav", { class: "trk-range", "aria-label": t("trk.range") }, RANGES.map(function (x) {
@@ -1348,6 +1414,7 @@
         root.appendChild(h("p", { class: "trk-ranked-by" }, h("strong", { text: t("trk.rankedBy", { value: kind === "xp" ? t("trk.col.netXp") : t("trk.col.observed") }) }),
           " · " + t("trk.periodKey", { key: d.key }) + (d.computed ? " · " + t("trk.computedAt", { time: when(d.computed) }) : "")));
         root.appendChild(h("p", { class: "field-hint", text: t(kind === "xp" ? "trk.eligibleXp" : "trk.eligibleActivity") }));
+        root.appendChild(h("p", { class: "trk-cross" }, h("a", { href: liveHref("highscores/" + (world || "all") + "/experience/all/1") }, t("trk.highscoresLink"), " ", icon("arrow-right"))));
         root.appendChild(d.entries.length ? table([
           { label: t("trk.col.position"), num: true, get: function (e) { return num(e.position); } },
           { label: t("trk.col.character"), get: function (e) { return charLink(e.character); } },
@@ -1558,6 +1625,7 @@
       return Promise.all([api("worlds"), api("population?period=" + period).catch(soft), api("population/total?period=" + period).catch(soft)]).then(function (all) {
         var j = all[0];
         clear(root);
+        root.appendChild(viewSwitch("history", liveHref("worlds"), null));
         root.appendChild(periodNav(period, function (p) { return "?period=" + p + apiParam(); }));
         if (all[2]) root.appendChild(populationTotal(all[2].data, period));
         if (all[1]) root.appendChild(populationOverview(all[1].data, period));
@@ -1582,6 +1650,8 @@
         api("worlds/" + encodeURIComponent(name) + "/population?period=" + period).catch(function (e) { if (e.kind === "notfound") return null; throw e; })]).then(function (all) {
         var w = all[0].data, j = all[0];
         clear(root);
+        rememberWorld(w.name);
+        root.appendChild(viewSwitch("history", liveHref("world/" + w.name), null));
         root.appendChild(h("div", { class: "trk-head framed" }, h("h2", { class: "trk-name", text: w.name }),
           h("p", { class: "trk-sub" }, [w.location, w.pvp_type].filter(Boolean).join(" · "), " ", badge(w.status === "online" ? "online" : "offline"))));
         // The world page's details (record, creation, BattlEye, quest titles) and every recorded change (2026-12-01).
@@ -1710,6 +1780,20 @@
   function guilds() {
     var id = params.get("id");
     if (id) { if (!/^[0-9a-f-]{36}$/.test(id)) { clear(root).appendChild(errorBox({ kind: "invalid" })); return; } guildProfile(id); return; }
+    // ?name=X[&world=W] (the Tibia guild page's Recorded History link): the recorded guild of that exact name, else the directory
+    // searched for it.
+    var gname = (params.get("name") || "").replace(/\s+/g, " ").trim();
+    if (gname) {
+      var gworld = params.get("world") || "";
+      var toSearch = function () { location.replace(pageHref("guilds", "q=" + encodeURIComponent(gname) + (gworld ? "&world=" + encodeURIComponent(gworld) : ""))); };
+      if (gname.length < 2 || gname.length > 40) { toSearch(); return; }
+      clear(root).appendChild(loading());
+      api("guilds?limit=50&sort=name&q=" + encodeURIComponent(gname) + (gworld ? "&world=" + encodeURIComponent(gworld) : "")).then(function (j) {
+        var hit = (Array.isArray(j.data) ? j.data : []).filter(function (g) { return g.id && String(g.name).toLowerCase() === gname.toLowerCase() && (!gworld || g.world === gworld); })[0];
+        if (hit) location.replace(guildHref(hit.id)); else toSearch();
+      }).catch(toSearch);
+      return;
+    }
     var view = params.get("view") === "rankings" ? "rankings" : "directory";
     var tabs = h("div", { class: "chips", role: "group", "aria-label": t("trk.guild.views") }, ["directory", "rankings"].map(function (v) {
       return h("a", { class: "chip", href: "?view=" + v + apiParam(), "aria-current": v === view ? "page" : null, text: t("trk.guild.view." + v) });
@@ -1717,11 +1801,13 @@
     if (view === "rankings") return guildRankings(tabs);
     var q = params.get("q") || "", world = params.get("world") || "", state = params.get("state") || "", sort = GUILD_SORTS.indexOf(params.get("sort")) >= 0 ? params.get("sort") : "name";
     var cursor = params.get("cursor");
+    rememberWorld(world);
     var qp = "limit=50&sort=" + sort + (q ? "&q=" + encodeURIComponent(q) : "") + (world ? "&world=" + encodeURIComponent(world) : "") + (state ? "&state=" + state : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
     run(function () {
       return Promise.all([api("guilds?" + qp), api("guild-discovery").catch(function () { return null; })]).then(function (a) {
         var j = a[0], prog = a[1] && a[1].data;
         clear(root);
+        root.appendChild(viewSwitch("history", liveHref("guilds/" + liveWorld(world)), null));
         root.appendChild(tabs);
         if (prog && !prog.initial.complete) root.appendChild(h("p", { class: "notice", text: t("trk.guild.progress", { p: prog.initial.percent, g: num(prog.guilds.profiled), n: num(prog.guilds.total) }) }));
         var input = h("input", { class: "input", id: "trk-guild-q", type: "search", value: q, minlength: "2", maxlength: "40", autocomplete: "off" });
@@ -1764,6 +1850,7 @@
     run(function () {
       return api("guild-rankings?kind=" + kind + "&limit=100" + (world ? "&world=" + encodeURIComponent(world) : "") + (windowed ? "&days=" + days : "")).then(function (j) {
         clear(root);
+        root.appendChild(viewSwitch("history", liveHref("guilds/" + liveWorld(world)), null));
         root.appendChild(tabs);
         var link = function (k, d) { return "?view=rankings&kind=" + k + (world ? "&world=" + encodeURIComponent(world) : "") + (d ? "&days=" + d : "") + apiParam(); };
         root.appendChild(h("div", { class: "trk-filters" },
@@ -1792,6 +1879,7 @@
         var g = a[0].data, cur = a[1], former = a[2], inv = a[3], tl = a[4], hist = a[5].data, st = g.stats, life = g.lifetime;
         clear(root);
         document.title = g.name + " – " + document.title;
+        root.appendChild(viewSwitch("history", liveHref("guild/" + g.name), null));
         root.appendChild(h("div", { class: "trk-profile-head" }, h("h2", { class: "trk-section-title", text: g.name }), " ", guildState(g.state),
           h("p", { class: "field-hint" }, worldLink(g.world), " · ", g.founded ? t("trk.guild.foundedOn", { date: dateText(g.founded) }) : t("trk.guild.foundedUnknown"))));
         root.appendChild(tiles([
@@ -1905,6 +1993,8 @@
       return Promise.all([api("killstats?" + qp), api("killstats/summary").catch(function () { return null; }), api("killstats/trends?days=7" + (world ? "&world=" + encodeURIComponent(world) : "")).catch(function () { return null; })]).then(function (a) {
         var j = a[0], s = a[1] && a[1].data, tr = a[2];
         clear(root);
+        rememberWorld(world);
+        root.appendChild(viewSwitch("history", liveHref("killstatistics/" + liveWorld(world)), null));
         root.appendChild(killCoverage(s));
         var input = h("input", { class: "input", id: "trk-kill-q", type: "search", value: q, maxlength: "40", autocomplete: "off" });
         var sortSel = h("select", { class: "input", id: "trk-kill-sort" }, KILL_SORTS.map(function (k) { return h("option", { value: k, selected: k === sort ? true : null, text: t("trk.kill.sort." + k) }); }));
@@ -1958,6 +2048,7 @@
         clear(root);
         document.title = d.race + " – " + document.title;
         var bset = {}; d.boosted_days.forEach(function (x) { bset[x] = true; });
+        root.appendChild(viewSwitch("history", liveHref("killstatistics/" + liveWorld(world)), null));
         root.appendChild(h("p", null, h("a", { href: killsHref(world ? "world=" + encodeURIComponent(world) : ""), text: "← " + t("trk.kill.back") })));
         root.appendChild(h("div", { class: "trk-profile-head" }, h("h2", { class: "trk-section-title", text: d.race }),
           h("p", { class: "field-hint", text: (world ? world : t("trk.allWorlds")) + (d.first_seen ? " · " + t("trk.kill.firstSeen", { date: dateText(d.first_seen) }) : "") })));
@@ -2025,6 +2116,7 @@
         var mStart = m + "-01", mEnd = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
         return Promise.all([api("boosted?kind=" + kind + "&order=asc&limit=31&from=" + mStart + "&to=" + mEnd), api("boosted?kind=" + kind + "&order=desc&limit=14")]).then(function (b) {
           clear(root);
+          root.appendChild(viewSwitch("history", liveHref(kind === "boss" ? "bosses" : "creatures"), null));
           root.appendChild(tabs);
           root.appendChild(boostedCoverageNote(cov, imp));
           // Recently boosted.
@@ -2187,11 +2279,17 @@
     var world = params.get("world") || "", id = params.get("id"), town = params.get("town") || "", status = params.get("status") || "";
     if (world && id) { houseDetail(world, id); return; }
     run(function () {
-      var pick = world ? Promise.resolve(world) : api("worlds").then(function (j) { return Array.isArray(j.data) && j.data.length ? j.data[0].name : null; });
+      var pick = world ? Promise.resolve(world) : api("worlds").then(function (j) {
+        if (!Array.isArray(j.data) || !j.data.length) return null;
+        var last = rememberedWorld();   // the world the visitor looked at last, when the tracker records it
+        return j.data.some(function (w) { return w.name === last; }) ? last : j.data[0].name;
+      });
       return pick.then(function (wn) {
         if (!wn) { clear(root).appendChild(empty(t("js.empty"))); return null; }
         return api("houses?world=" + encodeURIComponent(wn)).then(function (j) {
           clear(root);
+          rememberWorld(wn);
+          root.appendChild(viewSwitch("history", liveHref("houses/" + wn + "/" + (town || SITE.defaultTown || "Thais")), null));
           var towns = [];
           j.data.forEach(function (x) { if (towns.indexOf(x.town) < 0) towns.push(x.town); });
           var townSel = h("select", { class: "input", id: "trk-house-town", onchange: function () { go({ world: wn, town: townSel.value }); } },
@@ -2230,6 +2328,7 @@
           return (paths().houses || "houses/") + "?world=" + encodeURIComponent(world) + "&id=" + encodeURIComponent(id) + (c ? "&cursor=" + encodeURIComponent(c) : "") + apiParam(); }, { total: hm.total, size: 50 });
         clear(root);
         document.title = d.name + " – " + document.title;
+        root.appendChild(viewSwitch("history", liveHref("house/" + world + "/" + id), null));
         root.appendChild(h("p", null, h("a", { href: (paths().houses || "houses/") + "?world=" + encodeURIComponent(world) + apiParam(), text: "← " + t("trk.houses.back", { world: world }) })));
         root.appendChild(h("div", { class: "trk-head framed" }, h("h2", { class: "trk-name", text: d.name }),
           h("p", { class: "trk-sub" }, [d.town, worldLink(d.world), d.status ? t("trk.house." + d.status) : null].filter(Boolean).reduce(function (a, x, i) { if (i) a.push(" · "); a.push(x); return a; }, []))));
@@ -2256,6 +2355,22 @@
     return "";
   }
 
-  window.TFTracker = { available: available, characterHistory: characterHistory, worldHref: function (name) { return worldHref(name, ""); } };
+  // For data-app.js (the Tibia data views): the recorded-history embed, the shared Current Data / Recorded History switch and
+  // the addresses of the tracker pages that record the same subjects (with a localhost ?api= / ?static= override kept).
+  function enc(x) { return encodeURIComponent(x); }
+  window.TFTracker = { available: available, characterHistory: characterHistory, viewSwitch: viewSwitch, worldHref: function (name) { return worldHref(name, ""); },
+    links: {
+      search: function (q) { return pageHref("hub", q ? "q=" + enc(q) : ""); },
+      character: function (name, world) { return pageHref("character", "name=" + enc(name) + (world ? "&world=" + enc(world) : "")); },
+      worlds: function () { return pageHref("worlds"); },
+      world: function (name) { return pageHref("worlds", "name=" + enc(name)); },
+      guilds: function (world) { return pageHref("guilds", world ? "world=" + enc(world) : ""); },
+      guild: function (name, world) { return pageHref("guilds", "name=" + enc(name) + (world ? "&world=" + enc(world) : "")); },
+      houses: function (world, town) { return pageHref("houses", "world=" + enc(world) + (town ? "&town=" + enc(town) : "")); },
+      house: function (world, id) { return pageHref("houses", "world=" + enc(world) + "&id=" + enc(id)); },
+      kills: function (world) { return pageHref("kills", world ? "world=" + enc(world) : ""); },
+      rankings: function () { return pageHref("rankings"); },
+      boosted: function (kind) { return pageHref("boosted", kind ? "kind=" + enc(kind) : ""); }
+    } };
   if (root) ({ "tracker": hub, "tracker-character": character, "tracker-directory": directory, "tracker-rankings": rankings, "tracker-worlds": worlds, "tracker-guilds": guilds, "tracker-kills": kills, "tracker-boosted": boosted, "tracker-deaths": deathsPage, "tracker-houses": housesPage, "tracker-health": health }[page] || function () {})();
 })();
