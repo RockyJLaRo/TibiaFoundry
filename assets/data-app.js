@@ -306,6 +306,8 @@
   function tracked() { return !!(window.TFTracker && TFTracker.available() && TFTracker.links); }
   // "Data shown: Current Data | Recorded History" (the control is tracker.js's, shared by both halves of the section).
   function viewSwitch(recordedHref) { return tracked() && recordedHref ? TFTracker.viewSwitch("live", null, recordedHref) : null; }
+  // A world's datasets as one row of links, live and recorded (tracker.js, shared with the tracker pages); null without tracker.js.
+  function worldBar(world, current, select) { return window.TFTracker && TFTracker.worldBar ? TFTracker.worldBar(world, current, true, select) : null; }
   function characterSearch(value, autofocus) {
     var input = h("input", { type: "search", name: "character", class: "input input-large", value: value || "", placeholder: t("js.characterPlaceholder"),
       "aria-label": t("js.characterLabel"), autocomplete: "off", autocapitalize: "words", spellcheck: "false", maxlength: "29", autofocus: autofocus || null });
@@ -554,7 +556,11 @@
         h("div", { class: "view-head" }, h("div", null, h("h2", { class: "view-title", text: w.name }), h("p", { class: "subtitle", text: [w.location, w.pvp_type].filter(Boolean).join(" · ") })),
           h("div", { class: "head-actions" }, copyButton(w.name, t("js.copyName")))),
         viewSwitch(tracked() ? TFTracker.links.world(w.name) : null),
-        h("nav", { class: "chips", "aria-label": t("js.moreAboutWorld") }, [
+        worldBar(w.name, "overview", (function () {
+          var sel = worldSelect(w.name, function (n) { location.hash = route("world/" + n); }, ctx.signal).querySelector("select");
+          sel.removeAttribute("aria-label");
+          return sel;
+        })()) || h("nav", { class: "chips", "aria-label": t("js.moreAboutWorld") }, [
           link("highscores/" + w.name + "/experience/all/1", t("js.toolHighscores"), { class: "chip" }), link("guilds/" + w.name, t("js.toolGuilds"), { class: "chip" }),
           link("houses/" + w.name + "/Thais", t("js.toolHouses"), { class: "chip" }), link("killstatistics/" + w.name, t("js.toolKills"), { class: "chip" })]),
         dl([[t("js.status"), w.status === "online" ? t("js.online") : t("js.offline")], [t("js.playersOnline"), num(w.players_online)],
@@ -582,7 +588,7 @@
           { key: "name", label: t("js.guild"), render: function (x) { return link("guild/" + x.name, x.name); } },
           { key: "description", label: t("js.description"), render: function (x) { return h("span", { class: "clamp", text: x.description || "" }); } }], rows: items || [] });
       }
-      return [h("h2", { class: "view-title", text: t("js.guildsOf", { world: g.world }) }), viewSwitch(tracked() ? TFTracker.links.guilds(g.world) : null), controls,
+      return [h("h2", { class: "view-title", text: t("js.guildsOf", { world: g.world }) }), viewSwitch(tracked() ? TFTracker.links.guilds(g.world) : null), worldBar(g.world, "guilds"), controls,
         section(t("js.activeGuilds", { n: num((g.active || []).length) }), (g.active || []).length ? list(g.active) : empty()),
         (g.formation || []).length ? section(t("js.formingGuilds", { n: num(g.formation.length) }), list(g.formation)) : null,
         sourceLine(r)];
@@ -652,7 +658,7 @@
         h("button", { type: "button", class: "btn btn-small", disabled: page <= 1 || null, onclick: function () { go(world, category, vocation, page - 1); } }, icon("arrow-left"), t("js.previous")),
         h("span", { text: t("js.pageOf", { page: num(page), total: num(total) }) }),
         h("button", { type: "button", class: "btn btn-small", disabled: page >= total || null, onclick: function () { go(world, category, vocation, page + 1); } }, t("js.next"), icon("arrow-right")));
-      return [h("h2", { class: "view-title", text: t("js.toolHighscores") }), controls,
+      return [h("h2", { class: "view-title", text: t("js.toolHighscores") }), world.toLowerCase() === "all" ? null : worldBar(world, "highscores"), controls,
         h("p", { class: "muted", text: t("js.highscoreAge", { minutes: num(hs.highscore_age || 0) }) }),
         tracked() ? h("p", { class: "cross-link" }, h("a", { href: TFTracker.links.rankings() }, t("js.rankingsLink"), " ", icon("arrow-right"))) : null,
         list.length ? table({ caption: t("js.toolHighscores"), columns: cols, rows: list, filter: false, pageSize: 50 }) : empty(),
@@ -679,7 +685,7 @@
           { key: "bid", label: t("js.currentBid"), num: true, get: function (x) { return x.auctioned && x.auction ? x.auction.current_bid : null; } },
           { key: "left", label: t("js.timeLeft"), get: function (x) { return x.auctioned && x.auction ? x.auction.time_left : null; } }], rows: items || [] });
       }
-      return [h("h2", { class: "view-title", text: t("js.housesIn", { town: hs.town, world: hs.world }) }), viewSwitch(tracked() ? TFTracker.links.houses(world, town) : null), controls,
+      return [h("h2", { class: "view-title", text: t("js.housesIn", { town: hs.town, world: hs.world }) }), viewSwitch(tracked() ? TFTracker.links.houses(world, town) : null), worldBar(hs.world || world, "houses"), controls,
         section(t("js.housesCount", { n: num((hs.house_list || []).length) }), (hs.house_list || []).length ? list(hs.house_list) : empty()),
         section(t("js.guildhallsCount", { n: num((hs.guildhall_list || []).length) }), (hs.guildhall_list || []).length ? list(hs.guildhall_list) : empty()),
         sourceLine(r)];
@@ -716,7 +722,7 @@
     var controls = h("div", { class: "controls" }, worldSelect(p.world, function (w) { location.hash = route("killstatistics/" + w); }, ctx.signal));
     return ctx.load("killstatistics", [p.world], function (r) {
       var k = r.data.killstatistics, total = k.total || {};
-      return [h("h2", { class: "view-title", text: t("js.killsOn", { world: k.world }) }), viewSwitch(tracked() ? TFTracker.links.kills(k.world) : null), controls,
+      return [h("h2", { class: "view-title", text: t("js.killsOn", { world: k.world }) }), viewSwitch(tracked() ? TFTracker.links.kills(k.world) : null), worldBar(k.world, "kills"), controls,
         h("p", { class: "muted", text: t("js.killsPeriod") }),
         dl([[t("js.killedLastDay"), num(total.last_day_killed)], [t("js.playersKilledLastDay"), num(total.last_day_players_killed)],
           [t("js.killedLastWeek"), num(total.last_week_killed)], [t("js.playersKilledLastWeek"), num(total.last_week_players_killed)]]),

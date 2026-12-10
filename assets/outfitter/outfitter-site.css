@@ -1,0 +1,57 @@
+/* ===========================================================================
+ * OUTFITTER INSIDE TIBIA FOUNDRY
+ * ---------------------------------------------------------------------------
+ * Loaded after css/outfitter.css, on the Outfitter page only. Like
+ * outfitter.css it is not in a cascade layer, so it wins over the site's
+ * layered CSS. It does two things and nothing else:
+ *   1. it keeps the site's element defaults (box sizing, line height, image
+ *      sizing, paragraph margins) from changing the Outfitter, so it looks and
+ *      behaves exactly as on its own page;
+ *   2. it moves what outfitter.css pins to the top of the screen below the
+ *      site's sticky header.
+ * Selectors in part 1 use :where() (no specificity), so every rule of
+ * outfitter.css still wins over them.
+ * ========================================================================= */
+
+/* 1. the browser defaults the Outfitter was designed with ("revert" = the
+ * browser's own value, e.g. border-box for buttons, content-box elsewhere) */
+:where(#outfiter_container),
+:where(#outfiter_container) *,
+:where(#outfiter_container) *::before,
+:where(#outfiter_container) *::after {
+    box-sizing: revert;
+}
+
+:where(#outfiter_container) {
+    line-height: normal;
+    overflow-wrap: normal;
+    /* its controls and scrollbars are drawn as on its own page (which has no
+       dark variant), in both site themes */
+    color-scheme: light;
+}
+
+:where(#outfiter_container) img,
+:where(#outfiter_container) canvas {
+    max-width: revert;
+}
+
+:where(#outfiter_container) p {
+    margin: revert;
+}
+
+/* 2. the site header (search row and menu bar) stays on screen while scrolling:
+ * the preview that outfitter.css pins on narrow screens, and its status line,
+ * are pinned just below it instead of at the very top. */
+@media (max-width: 1180px) and (min-height: 600px) {
+    html {
+        scroll-padding-top: calc(var(--header-h) + var(--search-h) + env(safe-area-inset-top) + clamp(260px, min(78vw, 40vh), 420px) + 12px);
+    }
+
+    .outfiter .body_main_div {
+        top: calc(var(--header-h) + var(--search-h) + env(safe-area-inset-top));
+    }
+
+    .outfiter .outfiter_status {
+        top: calc(var(--header-h) + var(--search-h) + env(safe-area-inset-top) + clamp(260px, min(78vw, 40vh), 420px));
+    }
+}

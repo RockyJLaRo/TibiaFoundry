@@ -105,6 +105,34 @@
     return h("nav", { class: "view-switch", "aria-label": t("js.viewSwitch") }, h("span", { class: "view-switch-label", "aria-hidden": "true", text: t("js.viewSwitch") }),
       h("span", { class: "view-switch-options" }, chip("live", live, "js.viewCurrent"), chip("history", recorded, "js.viewHistory")));
   }
+  /**
+   * Everything the site has about one world, as one row of links (2026-12-10): overview, highscores, XP rankings, guilds,
+   * houses, kill statistics, deaths and characters, so a world's datasets are one click apart on both halves of Community Data.
+   * live: true on the Tibia data views (data-app.js) - overview, guilds, houses and kill statistics then open as Tibia.com shows
+   * them now; false on the tracker pages - they open as recorded (the view switch leads to the other half). Datasets only the
+   * tracker has are left out while it is not available. current: the key of the dataset shown (marked, not a link).
+   * select: a world select (an element) that opens the same dataset of another world, for views without their own.
+   */
+  function worldBar(world, current, live, select) {
+    if (!world) return null;
+    var rec = available(), w = enc(world), town = SITE.defaultTown || "Thais", hist = rec && !live;
+    var items = [
+      ["overview", t("trk.worldNav.overview"), hist ? pageHref("worlds", "name=" + w) : liveHref("world/" + world)],
+      ["highscores", t("js.toolHighscores"), liveHref("highscores/" + world + "/experience/all/1")],
+      rec ? ["rankings", t("trk.worldNav.rankings"), pageHref("rankings", "world=" + w)] : null,
+      ["guilds", t("js.toolGuilds"), hist ? pageHref("guilds", "world=" + w) : liveHref("guilds/" + world)],
+      ["houses", t("js.toolHouses"), hist ? pageHref("houses", "world=" + w) : liveHref("houses/" + world + "/" + town)],
+      ["kills", t("js.toolKills"), hist ? pageHref("kills", "world=" + w) : liveHref("killstatistics/" + world)],
+      rec ? ["deaths", t("trk.worldNav.deaths"), pageHref("deaths", "world=" + w)] : null,
+      rec ? ["characters", t("trk.worldNav.characters"), pageHref("directory", "world=" + w)] : null
+    ].filter(Boolean);
+    return h("nav", { class: "world-bar", "aria-label": t("trk.worldNav.aria", { world: world }) },
+      h("span", { class: "world-bar-name" }, icon("globe"), h("span", { text: world })),
+      h("ul", { class: "world-bar-links" }, items.map(function (x) {
+        return h("li", null, x[0] === current ? h("span", { class: "world-bar-link", "aria-current": "page", text: x[1] }) : h("a", { class: "world-bar-link", href: x[2], text: x[1] }));
+      })),
+      select ? h("label", { class: "world-bar-switch" }, h("span", { class: "world-bar-switch-label", text: t("trk.worldNav.switch") }), select) : null);
+  }
 
   // ---------------------------------------------------------------- formatting
   function num(n) { return n == null ? "–" : nf.format(n); }
@@ -122,6 +150,12 @@
   function dayLong(s) {
     if (!s) return "";
     return new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(s + "T12:00:00Z"));
+  }
+  /** A date as Tibia.com gives it ("1997-01" or "2017-08-29"), shown like the Tibia data views show it; anything else as is. */
+  function calDate(s) {
+    if (/^\d{4}-\d{2}$/.test(s || "")) return new Intl.DateTimeFormat(LOCALE, { year: "numeric", month: "long", timeZone: "UTC" }).format(new Date(s + "-01T12:00:00Z"));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(s + "T12:00:00Z"));
+    return s || "–";
   }
   function hours(sec) { return sec == null ? "–" : t("trk.hours", { n: (Math.round(sec / 360) / 10).toLocaleString(LOCALE) }); }
   function duration(sec) {
@@ -575,8 +609,51 @@
   //     lighter behind the bar (activity); negative values go below the zero line (net XP change).
   //   lineChart(points, opts): points [{label, title?, value}] - value null: no data (the line breaks).
   //   opts: {label (text alternative), tick(v) (axis text), fmt(v)? (tooltip text, default tick), invert? (smaller
-  //     values on top: ranks), unit2? (tooltip label of value2)}
+  //     values on top: ranks), unit2? (tooltip label of value2), time? (line charts of irregular readings, below)}
+  //   opts.time {step?, maxGap?, utc?} (2026-12-10): the x axis is time, not one slot per point. Each point needs ms (its
+  //     time); points without ms are left out. step: the usual time between readings (default: the median); maxGap: a longer
+  //     stretch without readings breaks the line and is a hatched "no data" band as wide as the time it lasted (default
+  //     2.5 steps); utc: axis labels in UTC (day and week averages) instead of local time. Axis labels fall on round times.
   var chartId = 0;
+  var MIN_MS = 60000, HOUR_MS = 3600000, DAY_MS = 86400000;
+  var TIME_STEPS = [5 * MIN_MS, 10 * MIN_MS, 15 * MIN_MS, 30 * MIN_MS, HOUR_MS, 2 * HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS,
+    DAY_MS, 2 * DAY_MS, 7 * DAY_MS, 14 * DAY_MS, "1m", "3m", "6m", "12m"];
+  function medianStep(points) {
+    var d = [];
+    for (var i = 1; i < points.length; i++) if (points[i].ms > points[i - 1].ms) d.push(points[i].ms - points[i - 1].ms);
+    d.sort(function (a, b) { return a - b; });
+    return d.length ? d[Math.floor(d.length / 2)] : HOUR_MS;
+  }
+  /** Round times between t0 and t1 for an axis room px wide: [{ms, text}]. Local time unless utc. */
+  function timeTicks(t0, t1, room, utc) {
+    var span = t1 - t0, count = Math.max(2, Math.floor(room / 74)), step = TIME_STEPS[TIME_STEPS.length - 1];
+    for (var i = 0; i < TIME_STEPS.length; i++) {
+      var s = TIME_STEPS[i], ms = typeof s === "string" ? parseInt(s, 10) * 30.44 * DAY_MS : s;
+      if (span / ms <= count) { step = s; break; }
+    }
+    var tz = utc ? "UTC" : undefined, out = [];
+    var f = function (o) { return new Intl.DateTimeFormat(LOCALE, Object.assign({ timeZone: tz }, o)); };
+    var fHour = f({ hour: "numeric", minute: "2-digit" }), fDay = f({ day: "numeric", month: "short" }), fMonth = f({ month: "short" }), fMonthYear = f({ month: "short", year: "numeric" }), fYear = f({ year: "numeric" });
+    var d0 = new Date(t0), part = function (d, k) { return utc ? d["getUTC" + k]() : d["get" + k](); };
+    var mk = function (y, mo, da, hh) { return utc ? Date.UTC(y, mo, da, hh || 0) : new Date(y, mo, da, hh || 0).getTime(); };
+    if (typeof step === "string") {
+      var months = parseInt(step, 10), y = part(d0, "FullYear"), mo = part(d0, "Month");
+      mo = Math.ceil((mo + (part(d0, "Date") > 1 || part(d0, "Hours") ? 1 : 0)) / months) * months;
+      for (var m = mk(y, mo, 1); m <= t1; mo += months, m = mk(y, mo, 1)) {
+        var dm = new Date(m), first = part(dm, "Month") === 0;
+        out.push({ ms: m, text: months >= 12 ? fYear.format(dm) : first || !out.length ? fMonthYear.format(dm) : fMonth.format(dm) });
+      }
+      return out;
+    }
+    // Fixed steps: counted from midnight of the first day, so ticks land on whole hours and days; a tick at midnight shows the date.
+    var base = mk(part(d0, "FullYear"), part(d0, "Month"), part(d0, "Date"));
+    for (var k = base + Math.ceil((t0 - base) / step) * step; k <= t1; k += step) {
+      var dk = new Date(k), midnight = part(dk, "Hours") === 0 && part(dk, "Minutes") === 0;
+      if (step >= DAY_MS && !midnight) continue;   // a daylight saving change moved it: skip rather than label a non-midnight
+      out.push({ ms: k, text: step >= DAY_MS || midnight ? fDay.format(dk) : fHour.format(dk) });
+    }
+    return out;
+  }
   function niceStep(span, count) {
     var raw = span / Math.max(1, count), mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), n = raw / mag;
     return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
@@ -614,6 +691,12 @@
   function lineChart(points, opts) { return chartFrame("line", points, opts); }
 
   function drawChart(kind, points, opts, W, box, tip) {
+    var tm = kind === "line" && opts.time ? opts.time : null, tStep = 0, tGap = 0;
+    if (tm) {
+      points = points.filter(function (p) { return p.ms != null && isFinite(p.ms); });
+      tStep = tm.step || medianStep(points);
+      tGap = tm.maxGap || tStep * 2.5;
+    }
     var H = W < 520 ? 210 : 250, id = "trk-c" + (++chartId), n = Math.max(1, points.length);
     var fmt = opts.fmt || opts.tick, isBar = kind === "bar";
     var known = points.filter(function (p) { return isBar ? !p.gap : p.value != null; });
@@ -629,7 +712,11 @@
     var P = { l: Math.max(34, Math.max.apply(null, labels.map(textW)) + 12), r: 14, t: 14, b: 30 };
     var PW = W - P.l - P.r, PH = H - P.t - P.b, slot = PW / n, inv = !!opts.invert;
     var y = function (v) { var f = (v - sc.lo) / ((sc.hi - sc.lo) || 1); return P.t + PH * (inv ? f : 1 - f); };
-    var cx = function (i) { return P.l + (i + 0.5) * slot; };
+    // time mode: the axis runs from half a step before the first reading to half a step after the last
+    var t0 = tm && points.length ? points[0].ms - tStep / 2 : 0, t1 = tm && points.length ? points[points.length - 1].ms + tStep / 2 : 1;
+    if (t1 <= t0) t1 = t0 + 1;
+    var xt = function (ms) { return P.l + (ms - t0) / (t1 - t0) * PW; };
+    var cx = tm ? function (i) { return xt(points[i].ms); } : function (i) { return P.l + (i + 0.5) * slot; };
     var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, class: "trk-chart trk-chart-" + kind, role: "img", "aria-label": opts.label, tabindex: "0" });
     var defs = svgEl("defs");
     var pat = svgEl("pattern", { id: id + "-h", width: "8", height: "8", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
@@ -646,11 +733,27 @@
     });
     // Gaps: one band per slot for bars (each day says it has no data), merged runs for lines; long runs say so.
     var runs = [], run = null;
-    points.forEach(function (p, i) {
+    if (tm) {
+      // time mode: readings without data and stretches without readings, each as wide as the time it covers
+      var bands = [];
+      points.forEach(function (p, i) {
+        if (p.value == null) bands.push([p.ms - tStep / 2, p.ms + tStep / 2]);
+        if (i && p.ms - points[i - 1].ms > tGap) bands.push([points[i - 1].ms + tStep / 2, p.ms - tStep / 2]);
+      });
+      bands.sort(function (a, b) { return a[0] - b[0]; });
+      var merged = [];
+      bands.forEach(function (b) { var last = merged[merged.length - 1]; if (last && b[0] <= last[1] + 1) last[1] = Math.max(last[1], b[1]); else merged.push(b.slice()); });
+      merged.forEach(function (b) {
+        var xa = Math.max(P.l, xt(b[0])), xb = Math.min(W - P.r, xt(b[1]));
+        if (xb - xa < 0.5) return;
+        svg.appendChild(svgEl("rect", { x: xa, y: P.t, width: xb - xa, height: PH, fill: "url(#" + id + "-h)", class: "trk-gap" }));
+        if (xb - xa >= 96) { var gl = svgEl("text", { x: (xa + xb) / 2, y: P.t + PH / 2 + 4, class: "trk-gap-label", "text-anchor": "middle" }); gl.textContent = t("trk.chartNoData"); svg.appendChild(gl); }
+      });
+    } else points.forEach(function (p, i) {
       var g = isBar ? !!p.gap : p.value == null;
       if (g) { if (run && run.b === i - 1) run.b = i; else { run = { a: i, b: i }; runs.push(run); } }
     });
-    if (isBar) points.forEach(function (p, i) { if (p.gap) svg.appendChild(svgEl("rect", { x: P.l + i * slot, y: P.t, width: Math.max(1, slot), height: PH, fill: "url(#" + id + "-h)", class: "trk-gap" })); });
+    if (tm) { /* drawn above */ } else if (isBar) points.forEach(function (p, i) { if (p.gap) svg.appendChild(svgEl("rect", { x: P.l + i * slot, y: P.t, width: Math.max(1, slot), height: PH, fill: "url(#" + id + "-h)", class: "trk-gap" })); });
     else runs.forEach(function (r) { svg.appendChild(svgEl("rect", { x: P.l + r.a * slot, y: P.t, width: (r.b - r.a + 1) * slot, height: PH, fill: "url(#" + id + "-h)", class: "trk-gap" })); });
     runs.forEach(function (r) {
       var w = (r.b - r.a + 1) * slot;
@@ -671,7 +774,14 @@
     } else {
       // Continuous segments: an area under each, then the line, then dots (all of them on short series, the last always).
       var segs = [], seg = null;
-      points.forEach(function (p, i) { if (p.value == null) { seg = null; return; } if (!seg) { seg = []; segs.push(seg); } seg.push(i); });
+      points.forEach(function (p, i) {
+        if (p.value == null) { seg = null; return; }
+        if (seg && tm && p.ms - points[seg[seg.length - 1]].ms > tGap) seg = null;
+        if (!seg) { seg = []; segs.push(seg); }
+        seg.push(i);
+      });
+      var lone = {};
+      segs.forEach(function (sg) { if (sg.length === 1) lone[sg[0]] = true; });
       var floor = inv ? P.t : P.t + PH;
       segs.forEach(function (sg) {
         var d = sg.map(function (i, k) { return (k ? "L" : "M") + cx(i).toFixed(1) + " " + y(points[i].value).toFixed(1); }).join(" ");
@@ -682,13 +792,19 @@
       points.forEach(function (p, i) {
         if (p.value == null) return;
         var lastPt = i === points.length - 1 || points.slice(i + 1).every(function (q) { return q.value == null; });
-        if (!many || lastPt) svg.appendChild(svgEl("circle", { cx: cx(i), cy: y(p.value), r: lastPt ? 4.5 : 3, class: lastPt ? "trk-dot trk-dot-last" : "trk-dot" }));
+        if (!many || lastPt || lone[i]) svg.appendChild(svgEl("circle", { cx: cx(i), cy: y(p.value), r: lastPt ? 4.5 : 3, class: lastPt ? "trk-dot trk-dot-last" : "trk-dot" }));
       });
     }
-    // Slot axis: as many labels as fit.
+    // Time axis: round times. Slot axis: as many labels as fit.
+    if (tm) timeTicks(t0, t1, PW, tm.utc).forEach(function (k) {
+      var x = xt(k.ms), half = textW(k.text) / 2, anchor = x - half < 2 ? "start" : x + half > W - 2 ? "end" : "middle";
+      svg.appendChild(svgEl("line", { x1: x, x2: x, y1: P.t + PH, y2: P.t + PH + 4, class: "trk-grid" }));
+      var tx = svgEl("text", { x: anchor === "start" ? 2 : anchor === "end" ? W - 2 : x, y: H - 9, class: "trk-tick", "text-anchor": anchor });
+      tx.textContent = k.text; svg.appendChild(tx);
+    });
     var widest = Math.max.apply(null, [40].concat(points.map(function (p) { return p.label ? textW(p.label) : 0; })));
     var room = Math.max(1, Math.floor(PW / (widest + 14))), step = Math.max(1, Math.ceil(n / room));
-    points.forEach(function (p, i) {
+    if (!tm) points.forEach(function (p, i) {
       if (i % step || !p.label) return;
       var x = cx(i), half = textW(p.label) / 2, anchor = x - half < 2 ? "start" : x + half > W - 2 ? "end" : "middle";
       var tx = svgEl("text", { x: anchor === "start" ? Math.max(2, x - slot / 2) : anchor === "end" ? W - 2 : x, y: H - 9, class: "trk-tick", "text-anchor": anchor });
@@ -699,10 +815,19 @@
     var ring = svgEl("circle", { r: 6, class: "trk-ring", visibility: "hidden" });
     svg.appendChild(cross); svg.appendChild(ring);
     var focus = -1;
-    function show(i) {
+    function nearest(ms) {
+      var lo = 0, hi = points.length - 1;
+      while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (points[mid].ms < ms) lo = mid; else hi = mid; }
+      return Math.abs(points[lo].ms - ms) <= Math.abs(points[hi].ms - ms) ? lo : hi;
+    }
+    function show(i, at) {
       if (i < 0 || i >= points.length) return;
       focus = i;
       var p = points[i], x = cx(i), gap = isBar ? p.gap : p.value == null;
+      // time mode: the pointer is in a stretch without readings - show that time, not the nearest reading
+      if (tm && at != null && Math.abs(p.ms - at) > Math.max(tStep, (t1 - t0) / PW * 6) && Math.abs(p.ms - at) > tStep / 2) {
+        p = { title: when(new Date(at).toISOString()), value: null }; x = xt(at); gap = true;
+      }
       cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
       if (!gap) { ring.setAttribute("cx", x); ring.setAttribute("cy", y(isBar ? (p.value || 0) : p.value)); ring.setAttribute("visibility", "visible"); } else ring.setAttribute("visibility", "hidden");
       clear(tip);
@@ -718,6 +843,7 @@
     svg.addEventListener("pointermove", function (e) {
       var r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
       if (x < P.l || x > W - P.r) { hide(); return; }
+      if (tm) { show(nearest(t0 + (x - P.l) / PW * (t1 - t0)), t0 + (x - P.l) / PW * (t1 - t0)); return; }
       show(Math.min(points.length - 1, Math.max(0, Math.floor((x - P.l) / slot))));
     });
     svg.addEventListener("pointerleave", hide);
@@ -804,7 +930,7 @@
             { label: t("trk.col.name"), get: function (r) { return r.name; } },
             { label: t("trk.col.period"), get: function (r) { return r.current ? t("trk.sinceCurrent", { from: when(r.from) }) : t("trk.fromTo", { from: when(r.from), to: when(r.to) }); } },
             { label: t("trk.col.character"), get: function (r) { return charLink(r.character); } },
-            { label: t("trk.col.world"), get: function (r) { return r.character.world; } },
+            { label: t("trk.col.world"), get: function (r) { return worldLink(r.character.world); } },
             { label: t("trk.col.level"), num: true, get: function (r) { return num(r.character.level); } },
             { label: t("js.viewCurrent"), get: currentLink },
           ], d.exact), n > 1 ? t("trk.disambiguation", { n: n }) : null));
@@ -813,7 +939,7 @@
           { label: t("trk.col.name"), get: function (r) { return r.name; } },
           { label: t("trk.col.status"), get: function (r) { return r.current ? t("trk.currentName") : t("trk.formerName"); } },
           { label: t("trk.col.character"), get: function (r) { return charLink(r.character); } },
-          { label: t("trk.col.world"), get: function (r) { return r.character.world; } },
+          { label: t("trk.col.world"), get: function (r) { return worldLink(r.character.world); } },
           { label: t("js.viewCurrent"), get: currentLink },
         ], d.matches)));
         out.appendChild(sourceLine(j.meta));
@@ -1052,7 +1178,7 @@
         { label: t("trk.col.observed"), num: true, get: function (s) { return duration(s.observed_s); } },
         { label: t("trk.col.unknown"), num: true, get: function (s) { return s.unknown_s ? duration(s.unknown_s) : "–"; } },
         { label: t("trk.col.end"), get: function (s) { return t("trk.end." + s.end); } },
-        { label: t("trk.col.world"), get: function (s) { return s.world; } },
+        { label: t("trk.col.world"), get: function (s) { return worldLink(s.world); } },
       ];
       out.push(sec(t("trk.sessionsTitle"), [table(cols, ses.sessions.slice(0, 25)),
         ses.sessions.length > 25 ? h("details", { class: "trk-data" }, h("summary", { text: t("trk.moreSessions", { n: ses.sessions.length - 25 }) }), table(cols, ses.sessions.slice(25))) : null,
@@ -1069,7 +1195,7 @@
           { label: t("trk.col.category"), get: function (c) { return catName(c.category); } },
           { label: t("trk.col.rank"), num: true, get: function (c) { return "#" + num(c.rank); } },
           { label: t("trk.col.value"), num: true, get: function (c) { return num(c.value); } },
-          { label: t("trk.col.world"), get: function (c) { return c.world; } },
+          { label: t("trk.col.world"), get: function (c) { return worldLink(c.world); } },
           { label: t("trk.col.since"), get: function (c) { return when(c.since); } },
           { label: t("trk.col.asOf"), get: function (c) { return when(c.as_of); } },
         ], cur, t("trk.hsCaption")) : empty(t("trk.hsNone")),
@@ -1078,7 +1204,7 @@
             { label: t("trk.col.time"), get: function (x) { return when(x.at); } },
             { label: t("trk.col.value"), num: true, get: function (x) { return x.left_list ? t("trk.leftList") : num(x.value); } },
             { label: t("trk.col.rank"), num: true, get: function (x) { return x.rank == null ? "–" : "#" + num(x.rank); } },
-            { label: t("trk.col.world"), get: function (x) { return x.world; } },
+            { label: t("trk.col.world"), get: function (x) { return worldLink(x.world); } },
           ], byCat[c]));
         })) : null,
         d.hs.truncated && !isStatic() ? browseLink(d.id, "highscores", t("trk.browseHighscores", { n: num(d.hsMeta && d.hsMeta.total) })) : d.hs.truncated ? h("p", { class: "field-hint", text: t("trk.hsTruncated") }) : null,
@@ -1112,7 +1238,7 @@
     // Names and worlds through time.
     out.push(sec(t("trk.namesTitle"), table([
       { label: t("trk.col.name"), get: function (a) { return a.name; } },
-      { label: t("trk.col.world"), get: function (a) { return a.world; } },
+      { label: t("trk.col.world"), get: function (a) { return worldLink(a.world); } },
       { label: t("trk.col.period"), get: function (a) { return a.to ? t("trk.fromTo", { from: when(a.from), to: when(a.to) }) : t("trk.sinceCurrent", { from: when(a.from) }); } },
     ], p.names), t("trk.namesNote"), "collected"));
 
@@ -1226,13 +1352,13 @@
           { label: t("trk.col.observed"), num: true, get: function (x) { return duration(x.observed_s); } },
           { label: t("trk.col.unknown"), num: true, get: function (x) { return x.unknown_s ? duration(x.unknown_s) : "–"; } },
           { label: t("trk.col.end"), get: function (x) { return t("trk.end." + x.end); } },
-          { label: t("trk.col.world"), get: function (x) { return x.world; } }], rowsOf, t("trk.view.sessions")));
+          { label: t("trk.col.world"), get: function (x) { return worldLink(x.world); } }], rowsOf, t("trk.view.sessions")));
         else root.appendChild(table([
           { label: t("trk.col.time"), get: function (x) { return when(x.at); } },
           { label: t("trk.col.category"), get: function (x) { return catName(x.category); } },
           { label: t("trk.col.value"), num: true, get: function (x) { return x.left_list ? t("trk.leftList") : num(x.value); } },
           { label: t("trk.col.rank"), num: true, get: function (x) { return x.rank == null ? "–" : "#" + num(x.rank); } },
-          { label: t("trk.col.world"), get: function (x) { return x.world; } }], rowsOf, t("trk.view.highscores")));
+          { label: t("trk.col.world"), get: function (x) { return worldLink(x.world); } }], rowsOf, t("trk.view.highscores")));
         root.appendChild(pg.node);
         root.appendChild(h("p", { class: "field-hint", text: t("trk.viewNote." + view) }));
         root.appendChild(sourceLine(j.meta));
@@ -1365,6 +1491,7 @@
       return api("characters?limit=" + SIZE + "&sort=" + sort + "&dir=" + dir + (world ? "&world=" + encodeURIComponent(world) : "") + (vocation ? "&vocation=" + encodeURIComponent(vocation) : "") +
         (q ? "&q=" + encodeURIComponent(q) : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")).then(function (j) {
         clear(root);
+        if (world) root.appendChild(worldBar(world, "characters", false));
         var qIn = h("input", { class: "input", id: "trk-dir-q", type: "search", value: q, maxlength: "29", autocomplete: "off", spellcheck: "false" });
         var vSel = h("select", { class: "input", id: "trk-voc", onchange: function () { location.search = link({ vocation: vSel.value }).slice(1); } },
           h("option", { value: "", text: t("trk.allVocations") }), VOCATIONS.map(function (v) { return h("option", { value: v, selected: v === vocation ? true : null, text: v }); }));
@@ -1378,7 +1505,7 @@
         var pg = pager(sig, cursor, j.meta.next_cursor, function (c) { return link({ cursor: c }); }, { total: j.meta.total, size: SIZE });
         var cols = [
           { key: "name", label: t("trk.col.character"), get: function (c) { return charLink(c); } },
-          { key: "world", label: t("trk.col.world"), get: function (c) { return c.world || null; } },
+          { key: "world", label: t("trk.col.world"), get: function (c) { return worldLink(c.world); } },
           { key: "vocation", label: t("trk.col.vocation"), get: function (c) { return c.vocation || null; } },
           { key: "level", label: t("trk.col.level"), num: true, firstDir: "desc", get: function (c) { return num(c.level); } },
           { key: "last_seen", label: t("trk.col.lastSeen"), firstDir: "desc", get: function (c) { return c.last_seen ? h("time", { datetime: c.last_seen, text: when(c.last_seen) }) : t("trk.neverSeenOnline"); } },
@@ -1403,6 +1530,7 @@
         var rpg = pager(["rank", kind, period, world].join("|"), cursor, j.meta.next_cursor || null, function (c) {
           return "?kind=" + kind + "&period=" + period + (world ? "&world=" + encodeURIComponent(world) : "") + (c ? "&cursor=" + encodeURIComponent(c) : "") + apiParam(); });
         clear(root);
+        if (world) root.appendChild(worldBar(world, "rankings", false));
         root.appendChild(h("div", { class: "trk-filters" },
           h("div", { class: "chips", role: "group", "aria-label": t("trk.rankingKind") }, ["xp", "activity"].map(function (k) {
             return h("a", { class: "chip", href: "?kind=" + k + "&period=" + period + (world ? "&world=" + encodeURIComponent(world) : "") + apiParam(), "aria-current": k === kind ? "page" : null, text: t("trk.kindName." + k) });
@@ -1418,7 +1546,7 @@
         root.appendChild(d.entries.length ? table([
           { label: t("trk.col.position"), num: true, get: function (e) { return num(e.position); } },
           { label: t("trk.col.character"), get: function (e) { return charLink(e.character); } },
-          { label: t("trk.col.world"), get: function (e) { return e.character.world; } },
+          { label: t("trk.col.world"), get: function (e) { return worldLink(e.character.world); } },
           { label: kind === "xp" ? t("trk.col.netXp") : t("trk.col.observed"), num: true, get: function (e) { return kind === "xp" ? net(e.value) : hours(e.value); } },
           kind === "activity" ? { label: t("trk.col.upper"), num: true, get: function (e) { return hours(e.value_max); } } : null,
           { label: t("trk.col.coverage"), num: true, get: function (e) { return pct.format(e.coverage); } },
@@ -1457,7 +1585,7 @@
       if (T.worlds_max && r[2] < T.worlds_max) partial++;
       // A point that covers under 90% of the worlds is a partial check, not a drop in players: drawn as a gap that says so.
       var thin = T.worlds_max && r[2] < 0.9 * T.worlds_max;
-      pts.push({ label: fmt.format(new Date(tm)), title: unit === "hour" ? when(r[0]) : whenDay(r[0]), value: thin ? null : r[1], raw: r[1], worlds: r[2], lo: r[3], hi: r[4], at: r[0],
+      pts.push({ label: fmt.format(new Date(tm)), title: unit === "hour" ? when(r[0]) : whenDay(r[0]), value: thin ? null : r[1], raw: r[1], worlds: r[2], lo: r[3], hi: r[4], at: r[0], ms: tm,
         note: thin ? t("trk.popPartialPoint", { n: num(r[2]), max: num(T.worlds_max) }) : null });
       prevT = tm;
     });
@@ -1470,7 +1598,8 @@
     ]));
     var label = unit === "hour" ? t("trk.legendHourAvg") : unit === "day" ? t("trk.legendDayAvgTotal") : t("trk.legendWeekAvgTotal");
     out.push(chartBlock(t("trk.popTotalChart", { period: periodLabel(period) }),
-      lineChart(pts, { label: t("trk.popTotalAlt", { n: num(raw.length) }), tick: function (v) { return compact(Math.round(v)); }, fmt: function (v) { return num(Math.round(v)); } }),
+      lineChart(pts, { label: t("trk.popTotalAlt", { n: num(raw.length) }), tick: function (v) { return compact(Math.round(v)); }, fmt: function (v) { return num(Math.round(v)); },
+        time: { step: step, maxGap: step * 1.5, utc: unit !== "hour" } }),
       [legendItem("trk-sw-line", label), legendItem("trk-sw-gap", t("trk.legendGapPop"))],
       table([{ label: t("trk.col.time"), get: function (x) { return unit === "hour" ? when(x.at) : whenDay(x.at); } },
              { label: t("trk.col.online"), num: true, get: function (x) { return one(x.raw); } },
@@ -1583,11 +1712,12 @@
       raw.forEach(function (r) {
         var tm = new Date(r[0]).getTime();
         if (prevT != null && tm - prevT > step * 3) pts.push({ label: "", value: null });
-        pts.push({ label: unit === "hour" ? fmtDay.format(new Date(tm)) : multiDay ? fmtDayHour.format(new Date(tm)) : fmtTime.format(new Date(tm)), title: when(r[0]), value: r[1], lo: r[2], hi: r[3], at: r[0] });
+        pts.push({ label: unit === "hour" ? fmtDay.format(new Date(tm)) : multiDay ? fmtDayHour.format(new Date(tm)) : fmtTime.format(new Date(tm)), title: when(r[0]), value: r[1], lo: r[2], hi: r[3], at: r[0], ms: tm });
         prevT = tm;
       });
     }
-    out.push(chartBlock(t("trk.popHistoryChart", { period: periodLabel(period) }), lineChart(pts, { label: t("trk.popHistoryAlt", { n: num(s.snapshots) }), tick: function (v) { return num(Math.round(v)); }, fmt: one }),
+    out.push(chartBlock(t("trk.popHistoryChart", { period: periodLabel(period) }), lineChart(pts, { label: t("trk.popHistoryAlt", { n: num(s.snapshots) }), tick: function (v) { return num(Math.round(v)); }, fmt: one,
+      time: unit === "hour" || unit === "snapshot" ? { step: unit === "hour" ? 3600000 : 300000, maxGap: (unit === "hour" ? 3600000 : 300000) * 3 } : null }),
       [legendItem("trk-sw-line", t(unit === "snapshot" ? "trk.legendSnapshot" : unit === "hour" ? "trk.legendHourAvg" : unit === "month" ? "trk.legendMonthAvg" : "trk.legendDayAvg")), legendItem("trk-sw-gap", t("trk.legendGapPop"))],
       table([{ label: t("trk.col.time"), get: function (x) { return x.at ? (x.isMonth ? x.at : x.isDay ? whenDay(x.at + "T12:00:00Z") : when(x.at)) : "–"; } },
              { label: unit === "snapshot" ? t("trk.col.online") : t("trk.col.average"), num: true, get: function (x) { return x.value == null ? t("trk.noData") : one(x.value); } },
@@ -1652,15 +1782,18 @@
         clear(root);
         rememberWorld(w.name);
         root.appendChild(viewSwitch("history", liveHref("world/" + w.name), null));
+        var switchSel = worldSelect(w.name, function (n) { location.search = n ? "?name=" + enc(n) + apiParam() : apiParam().replace(/^&/, "?"); }).querySelector("select");
+        switchSel.removeAttribute("id");
+        root.appendChild(worldBar(w.name, "overview", false, switchSel));
         root.appendChild(h("div", { class: "trk-head framed" }, h("h2", { class: "trk-name", text: w.name }),
           h("p", { class: "trk-sub" }, [w.location, w.pvp_type].filter(Boolean).join(" · "), " ", badge(w.status === "online" ? "online" : "offline"))));
         // The world page's details (record, creation, BattlEye, quest titles) and every recorded change (2026-12-01).
         var dt = w.details;
         if (dt) root.appendChild(tiles([
-          [t("trk.world.created"), dt.creation_date || "–"],
+          [t("trk.world.created"), calDate(dt.creation_date)],
           [t("trk.world.record"), dt.record ? num(dt.record.players) : "–", dt.record && dt.record.at ? when(dt.record.at) : null],
           [t("trk.world.transfer"), dt.transfer_type || "–"],
-          [t("trk.world.battleye"), dt.battleye ? (dt.battleye_date || t("trk.world.yes")) : t("trk.world.no")]]));
+          [t("trk.world.battleye"), dt.battleye ? (dt.battleye_date ? calDate(dt.battleye_date) : t("trk.world.yes")) : t("trk.world.no")]]));
         if (dt && dt.quest_titles && dt.quest_titles.length) root.appendChild(section(t("trk.world.questTitles") + " (" + num(dt.quest_titles.length) + ")", h("p", { text: dt.quest_titles.join(" · ") })));
         if (w.history && w.history.length) {
           var shown = function (f, v) { return v == null ? "–" : f === "record" ? num(v.players) + (v.at ? " (" + when(v.at) + ")" : "") : f === "quest_titles" ? num(v.length) : String(v); };
@@ -1672,8 +1805,8 @@
         }
         if (all[1]) root.appendChild(populationDetail(all[1].data, period, w.name));
         // Online players over 24 h; unusable polls are gaps (unknown, not zero).
-        var pts = w.polls_24h.map(function (p) { return { label: new Intl.DateTimeFormat(LOCALE, { timeStyle: "short" }).format(new Date(p.at)), value: p.outcome === "ok" || p.outcome === "world_offline" ? p.online : null, p: p }; });
-        root.appendChild(section(t("trk.onlineTitle"), chartBlock(t("trk.onlineChart"), lineChart(pts, { label: t("trk.onlineChartAlt"), tick: function (v) { return num(Math.round(v)); } }),
+        var pts = w.polls_24h.map(function (p) { return { label: new Intl.DateTimeFormat(LOCALE, { timeStyle: "short" }).format(new Date(p.at)), title: when(p.at), ms: Date.parse(p.at), value: p.outcome === "ok" || p.outcome === "world_offline" ? p.online : null, p: p }; });
+        root.appendChild(section(t("trk.onlineTitle"), chartBlock(t("trk.onlineChart"), lineChart(pts, { label: t("trk.onlineChartAlt"), tick: function (v) { return num(Math.round(v)); }, time: {} }),
           [legendItem("trk-sw-line", t("trk.legendOnline")), legendItem("trk-sw-gap", t("trk.legendGapPoll"))],
           table([{ label: t("trk.col.time"), get: function (x) { return when(x.p.at); } }, { label: t("trk.col.outcome"), get: function (x) { return t("trk.outcome." + x.p.outcome); } },
                  { label: t("trk.col.online"), num: true, get: function (x) { return x.value == null ? t("trk.noData") : num(x.value); } },
@@ -1808,6 +1941,7 @@
         var j = a[0], prog = a[1] && a[1].data;
         clear(root);
         root.appendChild(viewSwitch("history", liveHref("guilds/" + liveWorld(world)), null));
+        if (world) root.appendChild(worldBar(world, "guilds", false));
         root.appendChild(tabs);
         if (prog && !prog.initial.complete) root.appendChild(h("p", { class: "notice", text: t("trk.guild.progress", { p: prog.initial.percent, g: num(prog.guilds.profiled), n: num(prog.guilds.total) }) }));
         var input = h("input", { class: "input", id: "trk-guild-q", type: "search", value: q, minlength: "2", maxlength: "40", autocomplete: "off" });
@@ -1825,7 +1959,7 @@
         root.appendChild(h("p", { class: "field-hint", text: t("trk.guild.total", { n: num(j.meta.total) }) }));
         root.appendChild(table([
           { label: t("trk.guild.col.guild"), get: function (g) { return guildLink(g); } },
-          { label: t("trk.col.world"), get: function (g) { return g.world; } },
+          { label: t("trk.col.world"), get: function (g) { return worldLink(g.world); } },
           { label: t("trk.col.state"), get: function (g) { return guildState(g.state); } },
           { label: t("trk.guild.col.founded"), get: function (g) { return dateText(g.founded); } },
           { label: t("trk.guild.col.age"), get: function (g) { return ageText(g.age); } },
@@ -1861,7 +1995,7 @@
         root.appendChild(j.data.length ? table([
           { label: t("trk.col.position"), num: true, get: function (r) { return num(r.place); } },
           { label: t("trk.guild.col.guild"), get: function (r) { return guildLink(r.guild); } },
-          { label: t("trk.col.world"), get: function (r) { return r.guild.world; } },
+          { label: t("trk.col.world"), get: function (r) { return worldLink(r.guild.world); } },
           kind === "tenure" ? { label: t("trk.col.character"), get: function (r) { return charLink(r.character); } } : null,
           { label: t("trk.guild.col.value"), num: kind !== "oldest" && kind !== "tenure" && kind !== "tracked", get: function (r) {
             return kind === "oldest" || kind === "tenure" ? dateText(r.value) + " · " + ageText(kind === "oldest" ? r.guild.age : null).replace(/^–$/, "") : kind === "tracked" ? when(r.value) : kind === "growth" ? net(r.value) : num(r.value); } },
@@ -1960,7 +2094,7 @@
       [t("trk.guild.tile.longest"), s.longest ? s.longest.guild + ": " + t(s.longest.kind === "official" ? "trk.guild.durationOfficial" : "trk.guild.durationObserved", { n: num(s.longest.days) }) : "–"]]),
       table([
         { label: t("trk.guild.col.guild"), get: function (m) { return guildLink(m.guild); } },
-        { label: t("trk.col.world"), get: function (m) { return m.guild.world; } },
+        { label: t("trk.col.world"), get: function (m) { return worldLink(m.guild.world); } },
         { label: t("trk.col.state"), get: function (m) { return t("trk.guild.status." + (m.kind === "invited" ? "invited" : m.status)); } },
         { label: t("trk.guild.col.rank"), get: function (m) { return m.rank; } },
         { label: t("trk.guild.col.nickname"), get: function (m) { return m.nickname; } },
@@ -1995,6 +2129,7 @@
         clear(root);
         rememberWorld(world);
         root.appendChild(viewSwitch("history", liveHref("killstatistics/" + liveWorld(world)), null));
+        if (world) root.appendChild(worldBar(world, "kills", false));
         root.appendChild(killCoverage(s));
         var input = h("input", { class: "input", id: "trk-kill-q", type: "search", value: q, maxlength: "40", autocomplete: "off" });
         var sortSel = h("select", { class: "input", id: "trk-kill-sort" }, KILL_SORTS.map(function (k) { return h("option", { value: k, selected: k === sort ? true : null, text: t("trk.kill.sort." + k) }); }));
@@ -2240,6 +2375,7 @@
     run(function () {
       return api(q).then(function (j) {
         clear(root);
+        if (world) root.appendChild(worldBar(world, "deaths", false));
         var m = j.meta || {}, inputs = {};
         function field(k, type, label, extra) {
           inputs[k] = h("input", Object.assign({ class: "input", id: "trk-f-" + k, type: type, value: f[k] }, extra || {}));
@@ -2290,6 +2426,7 @@
           clear(root);
           rememberWorld(wn);
           root.appendChild(viewSwitch("history", liveHref("houses/" + wn + "/" + (town || SITE.defaultTown || "Thais")), null));
+          root.appendChild(worldBar(wn, "houses", false));
           var towns = [];
           j.data.forEach(function (x) { if (towns.indexOf(x.town) < 0) towns.push(x.town); });
           var townSel = h("select", { class: "input", id: "trk-house-town", onchange: function () { go({ world: wn, town: townSel.value }); } },
@@ -2358,7 +2495,7 @@
   // For data-app.js (the Tibia data views): the recorded-history embed, the shared Current Data / Recorded History switch and
   // the addresses of the tracker pages that record the same subjects (with a localhost ?api= / ?static= override kept).
   function enc(x) { return encodeURIComponent(x); }
-  window.TFTracker = { available: available, characterHistory: characterHistory, viewSwitch: viewSwitch, worldHref: function (name) { return worldHref(name, ""); },
+  window.TFTracker = { available: available, characterHistory: characterHistory, viewSwitch: viewSwitch, worldBar: worldBar, worldHref: function (name) { return worldHref(name, ""); },
     links: {
       search: function (q) { return pageHref("hub", q ? "q=" + enc(q) : ""); },
       character: function (name, world) { return pageHref("character", "name=" + enc(name) + (world ? "&world=" + enc(world) : "")); },
