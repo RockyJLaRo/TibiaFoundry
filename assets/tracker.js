@@ -1000,10 +1000,11 @@
     return Promise.all([api("characters/" + id), api("characters/" + id + "/xp?" + q), api("characters/" + id + "/activity?" + q),
       api("characters/" + id + "/sessions?limit=100&from=" + rangeFromTo(Math.min(n, 30)).from), api("characters/" + id + "/timeline"),
       optional("characters/" + id + "/highscores?limit=300"), optional("characters/" + id + "/guilds"),
-      optional("characters/" + id + "/deaths?limit=10"), optional("characters/" + id + "/houses")]).then(function (a) {
+      optional("characters/" + id + "/deaths?limit=10"), optional("characters/" + id + "/houses"),
+      isStatic() ? null : optional("characters/" + id + "/deaths/summary").catch(function () { return null; })]).then(function (a) {
       return { id: id, n: n, from: r.from, p: a[0].data, meta: a[0].meta, xp: a[1].data, act: a[2].data, ses: a[3].data, tl: a[4].data,
                tlNext: a[4].meta && a[4].meta.next_cursor, hs: a[5] && a[5].data, guilds: a[6] && a[6].data,
-               deaths: a[7] && a[7].data && a[7].data.deaths, deathsMeta: a[7] && a[7].meta, sesMeta: a[3].meta, hsMeta: a[5] && a[5].meta, houses: a[8] && a[8].data };
+               deaths: a[7] && a[7].data && a[7].data.deaths, deathsMeta: a[7] && a[7].meta, sesMeta: a[3].meta, hsMeta: a[5] && a[5].meta, houses: a[8] && a[8].data, deathSum: a[9] && a[9].data };
     });
   }
 
@@ -1040,6 +1041,41 @@
     });
     return { byHour: byHour, byDay: byDay, n: n };
   }
+  /** Minutes online per local weekday and hour (7 x 24), from the same observed session parts as sessionPatterns. */
+  function sessionGrid(list) {
+    var grid = [], i, max = 0;
+    for (i = 0; i < 7; i++) { grid.push([]); for (var k = 0; k < 24; k++) grid[i].push(0); }
+    (list || []).forEach(function (s) {
+      var a = Date.parse(s.login_before), b = Date.parse(s.logout_after);
+      if (!(b > a)) return;
+      for (var x = a; x < b;) {
+        var d = new Date(x), next = new Date(x);
+        next.setMinutes(60, 0, 0);
+        var end = Math.min(b, next.getTime());
+        grid[(d.getDay() + 6) % 7][d.getHours()] += (end - x) / 60000;
+        x = end;
+      }
+    });
+    grid.forEach(function (r) { r.forEach(function (m) { if (m > max) max = m; }); });
+    return { grid: grid, max: max };
+  }
+  /** Days played in a row over recorded days; a day without roster coverage is unknown and ends a streak. */
+  function streaks(pts) {
+    var cur = 0, best = 0, run2 = 0;
+    pts.forEach(function (x) {
+      if (x.gap) { run2 = 0; return; }
+      run2 = x.a && x.a.online_min_s > 0 ? run2 + 1 : 0;
+      if (run2 > best) best = run2;
+    });
+    for (var i = pts.length - 1; i >= 0; i--) {
+      var x = pts[i];
+      if (x.gap) { if (i === pts.length - 1) continue; break; }   // today may not be covered yet
+      if (x.a && x.a.online_min_s > 0) cur++; else break;
+    }
+    return { current: cur, longest: best };
+  }
+  /** Total experience of a level: 50/3 (L^3 - 6L^2 + 17L - 12), as the experience calculator. */
+  function levelXp(l) { return (50 * (l * l * l - 6 * l * l + 17 * l - 12)) / 3; }
   function weekdayNames() {
     var f = new Intl.DateTimeFormat(LOCALE, { weekday: "short", timeZone: "UTC" }), out = [];
     for (var i = 0; i < 7; i++) out.push(f.format(new Date(Date.UTC(2026, 10, 23 + i))));   // 2026-11-23 is a Monday
@@ -1137,6 +1173,36 @@
       ], ups.slice().reverse())) : h("p", { class: "field-hint", text: t("trk.noLevelChange") }),
     ] : empty(t("trk.noLevels")), t("trk.levelNote"), "derived"));
 
+    // Level forecast (2.6.0): the latest highscore experience and the mean net XP of the exact recent days. No forecast
+    // under 3 exact days; without growth the table says so instead of a date.
+    var lastPt = xp.points && xp.points.length ? xp.points[xp.points.length - 1] : null;
+    function rate(k) {
+      var sl = xpPts.slice(-k).filter(function (x) { return !x.gap; });
+      return sl.length >= 3 ? { v: sl.reduce(function (s2, x) { return s2 + x.value; }, 0) / sl.length, n: sl.length } : null;
+    }
+    var r7 = rate(7), r30 = days.length >= 30 ? rate(30) : null, pace = r30 || r7;
+    if (lastPt && lastPt.value != null && lastPt.level != null && pace) {
+      var lv = lastPt.level, targets = [lv + 1];
+      [50, 100].forEach(function (m) { var x = Math.ceil((lv + 1) / m) * m; if (targets.indexOf(x) < 0) targets.push(x); });
+      var fcRows = targets.map(function (L) {
+        var need = levelXp(L) - lastPt.value, dd = pace.v > 0 ? need / pace.v : null;
+        return { level: L, need: need, days: dd, date: dd == null ? null : new Date(Date.now() + dd * 86400000) };
+      }).filter(function (x) { return x.need > 0; });
+      out.push(sec(t("trk.fc.title"), [
+        tiles([
+          [t("trk.fc.current"), num(lv), t("trk.fc.asOf", { time: when(lastPt.last_confirmed || lastPt.at) })],
+          [t("trk.fc.rate", { n: 7 }), r7 ? net(Math.round(r7.v)) : "–", r7 ? t("trk.fc.exactDays", { n: r7.n }) : t("trk.fc.tooFew")],
+          r30 ? [t("trk.fc.rate", { n: 30 }), net(Math.round(r30.v)), t("trk.fc.exactDays", { n: r30.n })] : null,
+        ]),
+        pace.v > 0 ? table([
+          { label: t("trk.col.level"), num: true, get: function (x) { return num(x.level); } },
+          { label: t("trk.fc.col.needed"), num: true, get: function (x) { return num(Math.round(x.need)); } },
+          { label: t("trk.fc.col.days"), num: true, get: function (x) { return one(x.days); } },
+          { label: t("trk.fc.col.date"), get: function (x) { return dateText(x.date.toISOString().slice(0, 10)); } },
+        ], fcRows, t("trk.fc.title")) : empty(t("trk.fc.noGrowth")),
+      ], t("trk.fc.note", { n: r30 ? 30 : 7 }), "derived"));
+    }
+
     // Rank history (start-of-day snapshot), separate from XP.
     var rankBy = {};
     xp.rank_history.forEach(function (x) { if (x.list === "all") rankBy[x.day] = x; });
@@ -1167,6 +1233,29 @@
           table([{ label: t("trk.col.weekday"), get: function (x) { return x.label; } }, { label: t("trk.col.observed"), num: true, get: function (x) { return hours(x.m * 60); } }],
             pat.byDay.map(function (m, i2) { return { label: wn[i2], m: m }; })))) : empty(t("trk.patternsTooFew", { n: pat.n })),
         pat.n >= 5 ? t("trk.patternsNote", { n: pat.n, days: Math.min(d.n, 30), tz: tz }) : null, "derived"));
+
+      // Play habits (2.6.0): days played, streaks, session lengths and a weekday x hour map, from the same records.
+      var covered = actPts.filter(function (x) { return !x.gap; }), played = covered.filter(function (x) { return x.a && x.a.online_min_s > 0; });
+      var st = streaks(actPts), lens = (ses.sessions || []).map(function (s2) { return s2.observed_s; }).filter(function (v) { return v > 0; });
+      var g = sessionGrid(ses.sessions), level = function (m) { return m <= 0 || !g.max ? 0 : Math.min(4, 1 + Math.floor((m / g.max) * 3.999)); };
+      out.push(sec(t("trk.habits.title"), [
+        tiles([
+          [t("trk.habits.days"), covered.length ? num(played.length) : "–", t("trk.habits.daysOf", { n: num(covered.length) })],
+          [t("trk.habits.current"), covered.length ? t("trk.habits.daysN", { n: num(st.current) }) : "–"],
+          [t("trk.habits.longest"), covered.length ? t("trk.habits.daysN", { n: num(st.longest) }) : "–"],
+          [t("trk.habits.avgSession"), lens.length ? duration(Math.round(lens.reduce(function (a2, b2) { return a2 + b2; }, 0) / lens.length)) : "–", lens.length ? t("trk.habits.sessionsN", { n: num(lens.length) }) : null],
+          [t("trk.habits.longestSession"), lens.length ? duration(Math.max.apply(null, lens)) : "–"],
+        ]),
+        pat.n >= 5 ? h("div", { class: "trk-heat-wrap" }, h("table", { class: "trk-heat" },
+          h("caption", { text: t("trk.habits.heat", { tz: tz }) }),
+          h("thead", null, h("tr", null, [h("th", { scope: "col" }, h("span", { class: "sr-only", text: t("trk.col.weekday") }))].concat(g.grid[0].map(function (_, hr) { return h("th", { scope: "col", text: String(hr) }); })))),
+          h("tbody", null, g.grid.map(function (row, i2) {
+            return h("tr", null, [h("th", { scope: "row", text: wn[i2] })].concat(row.map(function (m, hr) {
+              var txt = wn[i2] + " " + hr + ":00 – " + hours(m * 60);
+              return h("td", { class: "trk-heat-" + level(m), title: txt }, h("span", { class: "sr-only", text: hours(m * 60) }));
+            })));
+          }))), h("p", { class: "trk-legend" }, h("span", { class: "trk-heat-key", "aria-hidden": "true" }, [0, 1, 2, 3, 4].map(function (n2) { return h("span", { class: "trk-heat-" + n2 }); })), " ", t("trk.habits.heatKey"))) : null,
+      ], t("trk.habits.note", { days: Math.min(d.n, 30) }), "derived"));
     }
 
     // Sessions.
@@ -1221,6 +1310,32 @@
       out.push(sec(t("trk.deathsTitle") + " (" + num(dTotal) + ")", [table(deathCols(false), d.deaths.slice(0, 10), t("trk.deathsTitle")),
         dTotal > Math.min(10, d.deaths.length) || !isStatic() ? (isStatic() ? null : browseLink(d.id, "deaths", t("trk.browseDeaths", { n: num(dTotal) }))) : null],
         t("trk.deathsNote"), "collected"));
+    }
+    var ds = d.deathSum;
+    if (ds && ds.total) {
+      var bandPts = ds.levels.bands.map(function (b) { return { label: num(b.from) + "–" + num(b.to), value: b.deaths }; });
+      out.push(sec(t("trk.dsum.title"), [
+        tiles([
+          [t("trk.dsum.total"), num(ds.total), ds.first ? t("trk.fromTo", { from: when(ds.first), to: when(ds.last) }) : null],
+          [t("trk.dsum.pvp"), num(ds.pvp), pct.format(ds.pvp / ds.total)],
+          [t("trk.dsum.pve"), num(ds.pve), pct.format(ds.pve / ds.total)],
+          [t("trk.dsum.top"), ds.killers.length ? ds.killers[0].name : "–", ds.killers.length ? t("trk.dsum.deathsN", { n: num(ds.killers[0].deaths) }) : null],
+        ]),
+        table([
+          { label: t("trk.dsum.col.killer"), get: function (k) { return k.name; } },
+          { label: t("trk.dsum.col.type"), get: function (k) { return t(k.player ? "trk.dsum.player" : "trk.dsum.creature"); } },
+          { label: t("trk.dsum.col.deaths"), num: true, get: function (k) { return num(k.deaths); } },
+          { label: t("trk.dsum.col.last"), get: function (k) { return when(k.last); } },
+        ], ds.killers.slice(0, 10), t("trk.dsum.killers")),
+        chartBlock(t("trk.dsum.levels"), barChart(bandPts, { label: t("trk.dsum.levelsAlt", { n: num(ds.total) }), tick: function (v) { return num(Math.round(v)); } }),
+          [legendItem("trk-sw-bar", t("trk.dsum.col.deaths"))],
+          table([{ label: t("trk.dsum.col.levels"), get: function (b) { return num(b.from) + "–" + num(b.to); } },
+                 { label: t("trk.dsum.col.deaths"), num: true, get: function (b) { return num(b.deaths); } },
+                 { label: t("trk.dsum.pvp"), num: true, get: function (b) { return num(b.pvp); } }], ds.levels.bands)),
+        h("details", { class: "trk-data" }, h("summary", { text: t("trk.dsum.months") }), table([
+          { label: t("trk.col.month"), get: function (m) { return m.month; } },
+          { label: t("trk.dsum.col.deaths"), num: true, get: function (m) { return num(m.deaths); } }], ds.months.slice().reverse())),
+      ], t("trk.dsum.note", { date: ds.first_profile_read ? when(ds.first_profile_read) : "–" }), "derived"));
     }
     var hc = d.houses ? (d.houses.current || []) : [], hp = d.houses ? (d.houses.profile || []) : [];
     if (hc.length || hp.length) out.push(sec(t("trk.housesTitle"), [
@@ -1631,6 +1746,7 @@
     var byNow = fresh.slice().sort(function (a, b) { return b.latest.online - a.latest.online; });
     var reliable = withAvg.filter(function (w) { return w.reliability !== "insufficient"; });
     var notGood = withAvg.filter(function (w) { return w.reliability !== "good"; });
+    var growing = ws.filter(function (w) { return w.change != null; }).sort(function (a, b) { return b.change - a.change; });
     out.push(h("p", { class: "field-hint", text: since ? t("trk.popSince", { date: when(since), days: num(maxDays) }) : t("trk.popNone") }));
     out.push(rangeLine(pop.from, pop.to, pop.recorded_since, pop.resolution === "day" ? "daily" : "hourly"));
     if (pop.resolution === "day") out.push(h("p", { class: "field-hint", text: t("trk.popNoHourProfile") }));
@@ -1642,6 +1758,7 @@
       [t("trk.popNowQuietest"), byNow.length ? byNow[byNow.length - 1].name + " · " + num(byNow[byNow.length - 1].latest.online) : "–"],
       [t("trk.popAvgHighest"), reliable.length ? reliable[0].name + " · " + one(reliable[0].average) : "–", periodLabel(period)],
       [t("trk.popAvgLowest"), reliable.length ? reliable[reliable.length - 1].name + " · " + one(reliable[reliable.length - 1].average) : "–", periodLabel(period)],
+      growing.length ? [t("trk.popGrowing"), growing[0].name + " · " + net(growing[0].change) + " %", t("trk.popAgainstPrev")] : null,
     ]));
     // Average population by world as bars (largest first), every world in the table below.
     var max = withAvg.length ? withAvg[0].average : 1;
@@ -1665,6 +1782,7 @@
       { key: "average", label: t("trk.col.average"), num: true, firstDir: "desc", value: function (w) { return w.average; }, get: function (w) { return one(w.average); } },
       { key: "highest", label: t("trk.col.highest"), num: true, firstDir: "desc", value: function (w) { return w.highest; }, get: function (w) { return num(w.highest); } },
       { key: "lowest", label: t("trk.col.lowest"), num: true, firstDir: "desc", value: function (w) { return w.lowest; }, get: function (w) { return num(w.lowest); } },
+      pop.previous ? { key: "change", label: t("trk.col.changePrev"), num: true, firstDir: "desc", value: function (w) { return w.change; }, get: function (w) { return w.change == null ? "–" : net(w.change) + " %"; } } : null,
       pop.resolution === "day" ? null : { key: "peak", label: t("trk.col.peakHour"), value: function (w) { return w.peak_hour; }, get: function (w) { return serverHour(w.peak_hour); } },
       pop.resolution === "day" ? null : { key: "quiet", label: t("trk.col.quietHour"), value: function (w) { return w.quiet_hour; }, get: function (w) { return serverHour(w.quiet_hour); } },
       { key: "weekday", label: t("trk.col.weekdayAvg"), num: true, firstDir: "desc", value: function (w) { return w.weekday_average; }, get: function (w) { return one(w.weekday_average); } },
@@ -1752,13 +1870,22 @@
     var period = POP_OVERVIEW.indexOf(params.get("period")) >= 0 ? params.get("period") : "30d";
     run(function () {
       var soft = function (e) { if (e.kind === "notfound") return null; throw e; };
-      return Promise.all([api("worlds"), api("population?period=" + period).catch(soft), api("population/total?period=" + period).catch(soft)]).then(function (all) {
+      return Promise.all([api("worlds"), api("population?period=" + period).catch(soft), api("population/total?period=" + period).catch(soft),
+        isStatic() ? null : api("world-changes?limit=50").catch(function () { return null; })]).then(function (all) {
         var j = all[0];
         clear(root);
         root.appendChild(viewSwitch("history", liveHref("worlds"), null));
         root.appendChild(periodNav(period, function (p) { return "?period=" + p + apiParam(); }));
         if (all[2]) root.appendChild(populationTotal(all[2].data, period));
         if (all[1]) root.appendChild(populationOverview(all[1].data, period));
+        var wc = all[3];
+        if (wc && wc.meta) root.appendChild(section(t("trk.wc.title"), wc.data.length ? table([
+          { label: t("trk.col.time"), get: function (c) { return when(c.at); } },
+          { label: t("trk.col.world"), get: function (c) { return worldLink(c.world); } },
+          { label: t("trk.col.kind"), get: function (c) { return t("trk.world.field." + c.field); } },
+          { label: t("trk.col.from"), get: function (c) { return worldValue(c.field, c.old_value); } },
+          { label: t("trk.col.to"), get: function (c) { return worldValue(c.field, c.new_value); } }], wc.data, t("trk.wc.title"))
+          : empty(t("trk.wc.none", { date: wc.meta.recorded_since ? when(wc.meta.recorded_since) : "–", n: num(wc.meta.worlds) })), t("trk.wc.note")));
         root.appendChild(h("section", { class: "data-section" }, h("h2", { class: "trk-section-title" }, t("trk.monitoringTitle"), tag("collected")), sortTable([
           { key: "world", label: t("trk.col.world"), value: function (w) { return w.name; }, get: function (w) { return worldLink(w.name); } },
           { key: "status", label: t("trk.col.status"), value: function (w) { return w.status; }, get: function (w) { return badge(w.status === "online" ? "online" : "offline"); } },
@@ -1773,6 +1900,8 @@
     });
   }
 
+  /** A world detail value as text: the record with its time, the quest titles as a count, the rest as given. */
+  function worldValue(f, v) { return v == null ? "–" : f === "record" ? num(v.players) + (v.at ? " (" + when(v.at) + ")" : "") : f === "quest_titles" ? num(v.length) : String(v); }
   function worldDetail(name) {
     var period = POP_DETAIL.indexOf(params.get("period")) >= 0 ? params.get("period") : "30d";
     run(function () {
@@ -2009,8 +2138,9 @@
     var hp = ["30d", "90d", "365d", "all"].indexOf(params.get("period")) >= 0 ? params.get("period") : "90d";
     run(function () {
       return Promise.all([api("guilds/" + id), api("guilds/" + id + "/members?status=current&limit=100"), api("guilds/" + id + "/members?status=former&limit=100"),
-        api("guilds/" + id + "/members?status=invited&limit=100"), api("guilds/" + id + "/timeline"), api("guilds/" + id + "/history?period=" + hp)]).then(function (a) {
-        var g = a[0].data, cur = a[1], former = a[2], inv = a[3], tl = a[4], hist = a[5].data, st = g.stats, life = g.lifetime;
+        api("guilds/" + id + "/members?status=invited&limit=100"), api("guilds/" + id + "/timeline"), api("guilds/" + id + "/history?period=" + hp),
+        isStatic() ? null : api("guilds/" + id + "/flows?days=" + (hp === "all" ? "all" : hp.slice(0, -1))).catch(function () { return null; })]).then(function (a) {
+        var g = a[0].data, cur = a[1], former = a[2], inv = a[3], tl = a[4], hist = a[5].data, st = g.stats, life = g.lifetime, flows = a[6] && a[6].data;
         clear(root);
         document.title = g.name + " – " + document.title;
         root.appendChild(viewSwitch("history", liveHref("guild/" + g.name), null));
@@ -2052,6 +2182,25 @@
           chartBlock(t("trk.guild.netChart"), barChart(jl, { label: t("trk.guild.netChartAlt"), tick: function (v) { return net(Math.round(v)); } }),
             [legendItem("trk-sw-bar", t("trk.guild.legendNet")), " ", legendItem("trk-sw-gap", t("trk.guild.legendNoRoster"))], h("p", { text: t("trk.guild.firstEvidence", { date: when(hist.first_evidence) }) }))],
           isStatic() ? t("trk.guild.staticHistory") : t("trk.guild.historyNote")));
+        // Member movement (2.6.0): joins, departures and turnover over the roster days of the period; where members went.
+        var withRoster = hist.series.filter(function (x) { return x.members != null; });
+        if (withRoster.length >= 2) {
+          var sum = function (k) { return hist.series.reduce(function (s2, x) { return s2 + (x[k] || 0); }, 0); };
+          var joinedN = sum("joined"), leftN = sum("left"), avgM = withRoster.reduce(function (s2, x) { return s2 + x.members; }, 0) / withRoster.length;
+          var flowTable = function (list, cap) {
+            return table([{ label: t("trk.guild.col.guild"), get: function (x) { return guildLink(x); } }, { label: t("trk.col.world"), get: function (x) { return worldLink(x.world); } },
+              { label: t("trk.guild.col.members"), num: true, get: function (x) { return num(x.members); } }], list, cap);
+          };
+          root.appendChild(section(t("trk.guild.moveTitle"), [
+            tiles([[t("trk.guild.joined"), num(joinedN)], [t("trk.guild.left"), num(leftN)], [t("trk.guild.netChange"), net(joinedN - leftN)],
+                   [t("trk.guild.turnover"), avgM > 0 ? pct.format(leftN / avgM) : "–", t("trk.guild.turnoverNote", { n: num(Math.round(avgM)) })]]),
+            flows ? h("div", { class: "trk-grid2" },
+              h("div", null, h("h3", { class: "trk-subtitle", text: t("trk.guild.wentTo", { n: num(flows.left.to_other_guild), total: num(flows.left.total) }) }),
+                flows.left.guilds.length ? flowTable(flows.left.guilds, t("trk.guild.wentToCap")) : empty(t("trk.guild.noMoves"))),
+              h("div", null, h("h3", { class: "trk-subtitle", text: t("trk.guild.cameFrom", { n: num(flows.joined.from_other_guild), total: num(flows.joined.total) }) }),
+                flows.joined.guilds.length ? flowTable(flows.joined.guilds, t("trk.guild.cameFromCap")) : empty(t("trk.guild.noMoves")))) : null,
+          ], t("trk.guild.moveNote")));
+        }
         var memberCols = function (kind) {
           return [
             { label: t("trk.col.character"), get: function (m) { return charLink(m.character); } },
@@ -2124,8 +2273,10 @@
     var sort = KILL_SORTS.indexOf(params.get("sort")) >= 0 ? params.get("sort") : "killed", order = params.get("order") === "asc" ? "asc" : "desc", cursor = params.get("cursor");
     var qp = "limit=50&sort=" + sort + "&order=" + order + (world ? "&world=" + encodeURIComponent(world) : "") + (date ? "&date=" + date : "") + (q ? "&q=" + encodeURIComponent(q) : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
     run(function () {
-      return Promise.all([api("killstats?" + qp), api("killstats/summary").catch(function () { return null; }), api("killstats/trends?days=7" + (world ? "&world=" + encodeURIComponent(world) : "")).catch(function () { return null; })]).then(function (a) {
-        var j = a[0], s = a[1] && a[1].data, tr = a[2];
+      var dq = "limit=10&sort=players_killed" + (world ? "&world=" + encodeURIComponent(world) : "") + (date ? "&date=" + date : "");
+      return Promise.all([api("killstats?" + qp), api("killstats/summary").catch(function () { return null; }), api("killstats/trends?days=7" + (world ? "&world=" + encodeURIComponent(world) : "")).catch(function () { return null; }),
+        sort === "players_killed" && !cursor && !q ? null : api("killstats?" + dq).catch(function () { return null; })]).then(function (a) {
+        var j = a[0], s = a[1] && a[1].data, tr = a[2], danger = a[3];
         clear(root);
         rememberWorld(world);
         root.appendChild(viewSwitch("history", liveHref("killstatistics/" + liveWorld(world)), null));
@@ -2159,6 +2310,14 @@
           cursor ? h("a", { class: "btn btn-small", href: "?" + base.toString(), text: t("trk.firstPage") }) : null,
           j.meta.next_cursor ? h("a", { class: "btn btn-small", href: "?" + base.toString() + (base.toString() ? "&" : "") + "cursor=" + encodeURIComponent(j.meta.next_cursor), text: t("trk.nextPage") }) : null));
         root.appendChild(h("p", { class: "field-hint", text: t("trk.kill.reportedNote") + (isStatic() && world ? " " + t("trk.kill.staticWorld") : "") }));
+        if (danger && danger.data && danger.data.length && danger.data[0].day_players_killed > 0) {
+          root.appendChild(section(t("trk.kill.dangerTitle"), table([
+            { label: t("trk.kill.col.creature"), get: function (r) { return raceLink(r.race, world); } },
+            { label: t("trk.kill.col.playersKilled"), num: true, get: function (r) { return num(r.day_players_killed); } },
+            { label: t("trk.kill.col.weekPlayersKilled"), num: true, get: function (r) { return num(r.week_players_killed); } },
+            { label: t("trk.kill.col.killed"), num: true, get: function (r) { return num(r.day_killed); } },
+          ], danger.data.filter(function (r) { return r.day_players_killed > 0; }), t("trk.kill.dangerTitle")), t("trk.kill.dangerNote")));
+        }
         if (tr && tr.data) {
           var trCols = [{ label: t("trk.kill.col.creature"), get: function (r) { return raceLink(r.race, world); } },
             { label: t("trk.kill.col.recentAvg"), num: true, get: function (r) { return num(r.recent_avg); } },
@@ -2249,7 +2408,8 @@
         var list = a[0], stats = a[1], hs = a[2] && a[2].data, cov = list.meta.coverage, imp = hs && hs.boosted && hs.boosted[kind] && hs.boosted[kind].import;
         var latest = cov.latest, m = month || (latest ? latest.slice(0, 7) : new Date().toISOString().slice(0, 7));
         var mStart = m + "-01", mEnd = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
-        return Promise.all([api("boosted?kind=" + kind + "&order=asc&limit=31&from=" + mStart + "&to=" + mEnd), api("boosted?kind=" + kind + "&order=desc&limit=14")]).then(function (b) {
+        return Promise.all([api("boosted?kind=" + kind + "&order=asc&limit=31&from=" + mStart + "&to=" + mEnd), api("boosted?kind=" + kind + "&order=desc&limit=14"),
+          isStatic() ? null : api("boosted/effect?kind=" + kind + "&limit=30").catch(function () { return null; })]).then(function (b) {
           clear(root);
           root.appendChild(viewSwitch("history", liveHref(kind === "boss" ? "bosses" : "creatures"), null));
           root.appendChild(tabs);
@@ -2258,6 +2418,20 @@
           root.appendChild(section(t("trk.boost.recent"), b[1].data.length ? h("ul", { class: "trk-boost-recent" }, b[1].data.map(function (r) {
             return h("li", null, h("span", { class: "trk-when", text: dateText(r.day) }), " ", h("a", { href: boostedHref(kind, r.name) }, r.name));
           })) : empty(t("trk.boost.noData"))));
+          // The effect of being boosted (2.6.0): kills per reported world on the boosted day against the other recorded days.
+          var eff = b[2];
+          if (eff && eff.meta) {
+            var compared = eff.data.filter(function (r) { return r.change != null; });
+            root.appendChild(section(t("trk.boost.effectTitle"), compared.length ? [
+              tiles([[t("trk.boost.effectCompared"), num(compared.length), t("trk.boost.effectDays", { n: num(eff.meta.recorded_days) })],
+                     [t("trk.boost.effectMedian"), eff.meta.median_change == null ? "–" : net(eff.meta.median_change) + " %"]]),
+              table([{ label: t("trk.col.day"), get: function (r) { return dateText(r.day); } },
+                { label: t("trk.boost.col." + kind), get: function (r) { return h("a", { href: boostedHref(kind, r.name) }, r.name); } },
+                { label: t("trk.boost.col.onDay"), num: true, get: function (r) { return r.per_world_boosted == null ? "–" : one(r.per_world_boosted); } },
+                { label: t("trk.boost.col.otherDays"), num: true, get: function (r) { return r.per_world_other == null ? "–" : one(r.per_world_other); } },
+                { label: t("trk.boost.col.change"), num: true, get: function (r) { return r.change == null ? "–" : net(r.change) + " %"; } }], eff.data, t("trk.boost.effectTitle")),
+            ] : empty(t("trk.boost.effectNotYet", { n: num(eff.meta.recorded_days) })), t("trk.boost.effectNote")));
+          }
           // Calendar of the month.
           var byDay = {}; b[0].data.forEach(function (r) { byDay[r.day] = r; });
           var prevM = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)).toISOString().slice(0, 7), nextM = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7);
@@ -2422,7 +2596,8 @@
       });
       return pick.then(function (wn) {
         if (!wn) { clear(root).appendChild(empty(t("js.empty"))); return null; }
-        return api("houses?world=" + encodeURIComponent(wn)).then(function (j) {
+        return Promise.all([api("houses?world=" + encodeURIComponent(wn)), isStatic() ? null : api("houses/market?world=" + encodeURIComponent(wn)).catch(function () { return null; })]).then(function (both) {
+          var j = both[0], mk = both[1] && both[1].data;
           clear(root);
           rememberWorld(wn);
           root.appendChild(viewSwitch("history", liveHref("houses/" + wn + "/" + (town || SITE.defaultTown || "Thais")), null));
@@ -2439,6 +2614,26 @@
           var list = j.data.filter(function (x) { return (!town || x.town === town) && (!status || x.status === status); });
           var auctions = j.data.filter(function (x) { return x.status === "auctioned"; }).length;
           root.appendChild(tiles([[t("trk.houses.total"), num(j.data.length)], [t("trk.house.auctioned"), num(auctions)], [t("trk.house.rented"), num(j.data.length - auctions)]]));
+          if (mk && mk.towns.length) {
+            root.appendChild(section(t("trk.houses.marketTitle"), [
+              tiles([[t("trk.houses.auctionsEnded"), num(mk.auctions_ended), mk.recorded_since ? t("trk.houses.since", { date: when(mk.recorded_since) }) : null],
+                     [t("trk.houses.ownerChanges"), num(mk.owner_changes)], [t("trk.houses.transfers"), num(mk.transfers)]]),
+              table([{ label: t("trk.col.town"), get: function (x) { return x.town; } },
+                { label: t("trk.houses.total"), num: true, get: function (x) { return num(x.houses); } },
+                { label: t("trk.house.auctioned"), num: true, get: function (x) { return num(x.auctioned); } },
+                { label: t("trk.houses.avgRent"), num: true, get: function (x) { return num(x.avg_rent); } },
+                { label: t("trk.houses.auctionsEnded"), num: true, get: function (x) { return num(x.auctions_ended); } },
+                { label: t("trk.houses.medianBid"), num: true, get: function (x) { return x.median_last_bid == null ? "–" : num(x.median_last_bid); } },
+                { label: t("trk.houses.perSqm"), num: true, get: function (x) { return x.median_bid_per_sqm == null ? "–" : one(x.median_bid_per_sqm); } },
+                { label: t("trk.houses.maxBid"), num: true, get: function (x) { return x.max_last_bid == null ? "–" : num(x.max_last_bid); } }], mk.towns, t("trk.houses.marketTitle")),
+              mk.recent_sales.length ? h("details", { class: "trk-data" }, h("summary", { text: t("trk.houses.recentSales", { n: num(mk.recent_sales.length) }) }), table([
+                { label: t("trk.col.house"), get: function (x) { return houseLink(wn, x.house_id, x.name); } },
+                { label: t("trk.col.town"), get: function (x) { return x.town; } },
+                { label: t("trk.col.size"), num: true, get: function (x) { return x.size == null ? "–" : num(x.size); } },
+                { label: t("trk.houses.endedSeen"), get: function (x) { return when(x.ended_seen); } },
+                { label: t("trk.houses.lastBid"), num: true, get: function (x) { return x.last_bid == null ? t("trk.houses.noBid") : num(x.last_bid); } }], mk.recent_sales)) : null,
+            ], t("trk.houses.marketNote")));
+          }
           root.appendChild(list.length ? table([
             { label: t("trk.col.house"), get: function (x) { return houseLink(wn, x.house_id, x.name); } },
             { label: t("trk.col.town"), get: function (x) { return x.town; } },
