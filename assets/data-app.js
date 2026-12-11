@@ -96,12 +96,14 @@
     for (var i = 0; i < 6; i++) box.appendChild(h("div", { class: "skeleton", "aria-hidden": "true", style: "--w:" + (60 + (i * 37) % 40) + "%" }));
     return box;
   }
-  function errorBox(error, retry) {
+  function errorTitle(error) { return t(error && error.kind === "notfound" ? "js.errNotFoundTitle" : "js.errTitle"); }
+  // untitled: a heading above already says it (a failed view), so the box gives only the reason and the retry
+  function errorBox(error, retry, untitled) {
     var kind = error && error.kind || "network";
     var msg = { notfound: "js.errNotFound", invalid: "js.errInvalid", restricted: "js.errRestricted", network: "js.errNetwork", server: "js.errServer",
                 ratelimit: "js.errRateLimit", malformed: "js.errMalformed" }[kind] || "js.errNetwork";
     return h("div", { class: "notice notice-error", role: "alert" },
-      h("p", { class: "notice-title", text: t(kind === "notfound" ? "js.errNotFoundTitle" : "js.errTitle") }),
+      untitled ? null : h("p", { class: "notice-title", text: errorTitle(error) }),
       h("p", { text: t(msg) }),
       retry && kind !== "notfound" && kind !== "invalid" && kind !== "restricted" ? h("button", { type: "button", class: "btn btn-small", onclick: retry, text: t("js.retry") }) : null);
   }
@@ -1023,7 +1025,7 @@
           ctx.render(build(result));
         }, function (error) {
           if (error.kind === "aborted" || controller.signal.aborted) return;
-          ctx.render([before || null, h("h2", { class: "view-title", text: t("js.errTitle") }), errorBox(error, show), ctx.afterError ? ctx.afterError(error) : null]);
+          ctx.render([before || null, h("h2", { class: "view-title", text: errorTitle(error) }), errorBox(error, show, true), ctx.afterError ? ctx.afterError(error) : null]);
         });
       }
     };
