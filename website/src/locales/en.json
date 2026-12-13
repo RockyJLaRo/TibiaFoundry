@@ -788,6 +788,10 @@
       "more": "About the creator"
     }
   },
+  "new91": {
+    "item1": "<b>Tibia 15.40 appearance flags</b>: the two new object properties of the Winter Update 2026, delivery task item and imbuement ingredient, are read by name, in filters, exports, comparisons and the Assets Editor.",
+    "item2": "<b>RCC Editor list</b>: a small preview of every image resource right in the list, and the Name, Folder, Type and Size columns sort with a click (click again to reverse)."
+  },
   "new905": {
     "item1": "<b>Version in the window header</b>: the program's header now reads “Tibia Foundry v{version}” above its tagline, always taken from the build's own version.",
     "item2": "<b>One version, checked</b>: the About page, file properties, installer and packages all report {version}; an automatic check builds a later version and confirms that the header follows.",

@@ -17,6 +17,11 @@ Support for the Tibia client **15.40** (Winter Update 2026); everything in 9.0 t
   lists and edits them (labels in all five languages). The Client Converter reports them as information the classic
   `.dat` format cannot store.
 * **Compatibility:** the Compatibility check no longer reports unknown appearance fields for the 15.40 client.
+* **RCC Editor: previews and sorting in the list** (added to the 9.1 downloads on 2026-12-13; the version stays 9.1).
+  The first column shows a small preview of every image resource, so you can see what a resource is without selecting
+  it; other resources show an icon of their kind. Previews are made only for the rows on screen, so even the client's
+  `graphics_resources.rcc` (1,070 resources) scrolls smoothly. Click the Name, Folder, Type or Size header to sort by
+  that column, and again to reverse the order; Size sorts by the number of bytes.
 
 Not changed: the Item Catalog keeps its fixed list of item properties, and the TibiaWiki infobox has no field for
 these flags, so neither shows them.

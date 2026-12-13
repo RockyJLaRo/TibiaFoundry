@@ -839,6 +839,10 @@
       "more": "O twórcy"
     }
   },
+  "new91": {
+    "item1": "<b>Flagi wyglądu z Tibii 15.40</b>: dwie nowe właściwości obiektów z Zimowej Aktualizacji 2026, przedmiot zadania dostawy i składnik imbuementu, są odczytywane po nazwie – w filtrach, eksportach, porównaniach i w Assets Editorze.",
+    "item2": "<b>Lista RCC Editora</b>: mały podgląd każdego zasobu graficznego bezpośrednio na liście, a kolumny Nazwa, Folder, Typ i Rozmiar sortują się jednym kliknięciem (ponowne kliknięcie odwraca kolejność)."
+  },
   "new905": {
     "item1": "<b>Wersja w nagłówku okna</b>: nagłówek programu pokazuje teraz „Tibia Foundry v{version}” nad hasłem, zawsze z wersji samej kompilacji.",
     "item2": "<b>Jedna wersja, sprawdzona</b>: strona O programie, właściwości pliku, instalator i pakiety podają {version}; automatyczny test kompiluje późniejszą wersję i potwierdza, że nagłówek za nią podąża.",

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TibiaFoundry.App.Infrastructure;
@@ -16,8 +17,18 @@ using TibiaFoundry.Core.Localization;
 namespace TibiaFoundry.App.ViewModels;
 
 /// <summary>One resource in the RCC Editor's list.</summary>
-public sealed partial class RccEntryItem(RccEntry entry) : ObservableObject
+/// <param name="entry">The resource.</param>
+/// <param name="thumbnailLoader">Makes the row's thumbnail (called on a worker thread, only when the row is shown); null for none.</param>
+public sealed partial class RccEntryItem(RccEntry entry, Func<RccEntry, RgbaImage?>? thumbnailLoader = null) : ObservableObject
 {
+    /// <summary>Thumbnails decoded at the same time: a fast scroll through a large file queues work instead of flooding the thread pool.</summary>
+    private static readonly SemaphoreSlim ThumbnailGate = new(Math.Max(2, Environment.ProcessorCount / 2));
+
+    private BitmapSource? _thumbnail;
+    private int _thumbnailGeneration;
+    private bool _thumbnailRequested;
+    private (byte[] Stored, string Extension)? _thumbnailOf;   // the content the thumbnail was made from
+
     public RccEntry Entry { get; } = entry;
     public string Path => Entry.Path;
     public string Name => Entry.Name;
@@ -27,9 +38,83 @@ public sealed partial class RccEntryItem(RccEntry entry) : ObservableObject
     public long SortSize => Entry.Size ?? Entry.StoredSize;
     public string CompressionText => Entry.Compression switch { RccCompression.Zlib => "zlib", RccCompression.Zstd => "Zstandard", _ => "" };
     public bool IsModified => Entry.IsModified;
+    public RccResourceKind Kind => RccThumbnails.KindOf(Entry);
+
+    /// <summary>The icon (Segoe Fluent Icons) shown for the resource while it has no thumbnail.</summary>
+    public string KindGlyph => GlyphFor(Kind);
+
+    public static string GlyphFor(RccResourceKind kind) => kind switch
+    {
+        RccResourceKind.Image or RccResourceKind.Vector => "",   // Picture
+        RccResourceKind.Text => "",                               // Document
+        RccResourceKind.Font => "",                               // Font
+        _ => "",                                                  // Page
+    };
+
+    /// <summary>
+    /// A small picture of an image resource, made in the background the first time the list shows the row
+    /// (the list is virtualized, so only rows on screen ask for one). Null until it is ready, and for resources without one.
+    /// </summary>
+    public BitmapSource? Thumbnail
+    {
+        get
+        {
+            if (_thumbnail == null && !_thumbnailRequested && thumbnailLoader != null && Kind == RccResourceKind.Image)
+            {
+                _thumbnailRequested = true;
+                _thumbnailOf = (Entry.Stored, Entry.Extension);
+                _ = LoadThumbnailAsync(_thumbnailGeneration);
+            }
+            return _thumbnail;
+        }
+    }
+
+    private async Task LoadThumbnailAsync(int generation)
+    {
+        var loader = thumbnailLoader!;
+        RgbaImage? image;
+        await ThumbnailGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (generation != _thumbnailGeneration) return;
+            image = await Task.Run(() => loader(Entry)).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or InvalidOperationException)
+        {
+            image = null;   // e.g. the content changed while it was read; the next Refresh asks again
+        }
+        finally
+        {
+            ThumbnailGate.Release();
+        }
+        if (image == null || generation != _thumbnailGeneration) return;
+        var bitmap = await Images.ToBitmapSourceAsync(image).ConfigureAwait(false);
+        void Apply()
+        {
+            if (generation != _thumbnailGeneration) return;
+            _thumbnail = bitmap;
+            OnPropertyChanged(nameof(Thumbnail));
+        }
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess()) Apply();
+        else _ = dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, Apply);
+    }
 
     public void Refresh()
     {
+        // Replaced content or a new extension: make a new thumbnail when the row is shown again.
+        if (_thumbnailOf is { } of && (!ReferenceEquals(of.Stored, Entry.Stored) || of.Extension != Entry.Extension))
+        {
+            _thumbnailGeneration++;
+            _thumbnailRequested = false;
+            _thumbnailOf = null;
+            _thumbnail = null;
+        }
+        OnPropertyChanged(nameof(Thumbnail));
+        OnPropertyChanged(nameof(KindGlyph));
+        OnPropertyChanged(nameof(Kind));
+        OnPropertyChanged(nameof(Type));
+        OnPropertyChanged(nameof(SortSize));
         OnPropertyChanged(nameof(SizeText));
         OnPropertyChanged(nameof(CompressionText));
         OnPropertyChanged(nameof(IsModified));
@@ -37,6 +122,36 @@ public sealed partial class RccEntryItem(RccEntry entry) : ObservableObject
         OnPropertyChanged(nameof(Name));
         OnPropertyChanged(nameof(Folder));
     }
+}
+
+/// <summary>The columns the RCC Editor's list can be sorted by; <see cref="Path"/> is the order before a header is clicked.</summary>
+public enum RccSortColumn { Path, Name, Folder, Type, Size }
+
+/// <summary>Orders the RCC Editor's list. Descending is exactly the ascending order reversed; equal keys fall back to the path, which is unique.</summary>
+public static class RccEntrySort
+{
+    public static List<RccEntryItem> Sort(IEnumerable<RccEntryItem> items, RccSortColumn column, bool descending)
+    {
+        var list = items.ToList();
+        Comparison<RccEntryItem> compare = column switch
+        {
+            RccSortColumn.Name => (a, b) => Then(StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name), a, b),
+            RccSortColumn.Folder => (a, b) => Then(StringComparer.OrdinalIgnoreCase.Compare(a.Folder, b.Folder), a, b),
+            RccSortColumn.Type => (a, b) => Then(StringComparer.OrdinalIgnoreCase.Compare(a.Type, b.Type), a, b),
+            RccSortColumn.Size => (a, b) => Then(a.SortSize.CompareTo(b.SortSize), a, b),
+            _ => ByPath,
+        };
+        list.Sort(descending ? (a, b) => compare(b, a) : compare);
+        return list;
+    }
+
+    private static int ByPath(RccEntryItem a, RccEntryItem b)
+    {
+        int c = StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path);
+        return c != 0 ? c : StringComparer.Ordinal.Compare(a.Path, b.Path);
+    }
+
+    private static int Then(int primary, RccEntryItem a, RccEntryItem b) => primary != 0 ? primary : ByPath(a, b);
 }
 
 /// <summary>
@@ -92,6 +207,35 @@ public sealed partial class RccEditorViewModel : PageViewModel
     partial void OnTypeFilterChanged(string value) => ApplyFilter();
     partial void OnSelectedChanged(RccEntryItem? value) => UpdatePreview();
 
+    /// <summary>The column the list is sorted by (<see cref="RccSortColumn.Path"/> until a header is clicked).</summary>
+    public RccSortColumn SortColumn { get; private set; } = RccSortColumn.Path;
+    public bool SortDescending { get; private set; }
+
+    // Sort arrows (Segoe Fluent Icons) next to the column headers; empty for unsorted columns.
+    public string NameSortGlyph => SortGlyph(RccSortColumn.Name);
+    public string FolderSortGlyph => SortGlyph(RccSortColumn.Folder);
+    public string TypeSortGlyph => SortGlyph(RccSortColumn.Type);
+    public string SizeSortGlyph => SortGlyph(RccSortColumn.Size);
+
+    private string SortGlyph(RccSortColumn column) => SortColumn != column ? "" : SortDescending ? "\uE70D" : "\uE70E";
+
+    /// <summary>Sorts the list by a column (a header click); the same column again reverses the order. The selection is kept.</summary>
+    [RelayCommand]
+    public void SortBy(RccSortColumn column)
+    {
+        SortDescending = SortColumn == column && !SortDescending;
+        SortColumn = column;
+        OnPropertyChanged(nameof(SortColumn));
+        OnPropertyChanged(nameof(SortDescending));
+        OnPropertyChanged(nameof(NameSortGlyph));
+        OnPropertyChanged(nameof(FolderSortGlyph));
+        OnPropertyChanged(nameof(TypeSortGlyph));
+        OnPropertyChanged(nameof(SizeSortGlyph));
+        var keep = Selected;
+        ApplyFilter();
+        if (keep != null && Entries.Contains(keep)) Selected = keep;
+    }
+
     private void ApplyFilter()
     {
         string s = Search.Trim();
@@ -99,20 +243,26 @@ public sealed partial class RccEditorViewModel : PageViewModel
             (s.Length == 0 || i.Path.Contains(s, StringComparison.OrdinalIgnoreCase)) &&
             TypeFilter switch
             {
-                "images" => i.Entry.Extension is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".svg" or ".webp",
-                "text" => i.Entry.Extension is ".json" or ".css" or ".txt" or ".qml" or ".js" or ".fnt" or ".xml" or ".hints" or ".ini",
+                "images" => i.Kind is RccResourceKind.Image or RccResourceKind.Vector,
+                "text" => i.Kind == RccResourceKind.Text,
                 "changed" => i.IsModified,
                 _ => true,
             });
         Entries.Clear();
-        foreach (var item in shown) Entries.Add(item);
+        foreach (var item in RccEntrySort.Sort(shown, SortColumn, SortDescending)) Entries.Add(item);
     }
+
+    private RccEntryItem NewItem(RccEntry entry) => new(entry, LoadThumbnail);
+
+    /// <summary>Thumbnail of a list row (worker thread). Content above the preview size limit is not decoded.</summary>
+    private RgbaImage? LoadThumbnail(RccEntry entry) =>
+        RccThumbnails.Create(entry, RccThumbnails.DefaultSize, Services.Settings.Performance.PreviewSizeLimitMegabytes * 1024L * 1024);
 
     private void Reload(RccArchive archive, string? path)
     {
         _archive = archive;
         FilePath = path;
-        _all = archive.Entries.OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Select(e => new RccEntryItem(e)).ToList();
+        _all = archive.Entries.OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Select(NewItem).ToList();
         ApplyFilter();
         Selected = Entries.FirstOrDefault();
         RaiseState();
@@ -249,7 +399,7 @@ public sealed partial class RccEditorViewModel : PageViewModel
     private void AfterEdit(string message)
     {
         foreach (var item in _all) item.Refresh();
-        _all = _archive!.Entries.OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Select(e => _all.FirstOrDefault(i => i.Entry == e) ?? new RccEntryItem(e)).ToList();
+        _all = _archive!.Entries.OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Select(e => _all.FirstOrDefault(i => i.Entry == e) ?? NewItem(e)).ToList();
         var keep = Selected?.Entry;
         ApplyFilter();
         Selected = Entries.FirstOrDefault(i => i.Entry == keep) ?? Entries.FirstOrDefault();

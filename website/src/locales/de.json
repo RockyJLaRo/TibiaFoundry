@@ -846,6 +846,10 @@
       "more": "Über den Entwickler"
     }
   },
+  "new91": {
+    "item1": "<b>Erscheinungsmerkmale von Tibia 15.40</b>: Die beiden neuen Objekteigenschaften des Winter-Updates 2026, Lieferaufgaben-Gegenstand und Verzauberungszutat, werden mit Namen gelesen – in Filtern, Exporten, Vergleichen und im Assets Editor.",
+    "item2": "<b>Liste des RCC Editors</b>: eine kleine Vorschau jeder Bildressource direkt in der Liste, und die Spalten Name, Ordner, Typ und Größe sortieren per Klick (erneut klicken kehrt die Reihenfolge um)."
+  },
   "new905": {
     "item1": "<b>Version im Fensterkopf</b>: Der Kopf des Programms zeigt jetzt „Tibia Foundry v{version}“ über seinem Slogan, immer aus der Version des Builds selbst.",
     "item2": "<b>Eine Version, geprüft</b>: Info-Seite, Dateieigenschaften, Installer und Pakete nennen alle {version}; eine automatische Prüfung baut eine spätere Version und bestätigt, dass der Kopf ihr folgt.",

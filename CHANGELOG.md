@@ -7,6 +7,12 @@ Release notes: [TibiaFoundry-9.1-ReleaseNotes.md](TibiaFoundry-9.1-ReleaseNotes.
 ### Changed
 
 * Version **9.1** (tag `v9.1`); the Windows file version is 9.1.0.0.
+* **RCC Editor list** (added to the 9.1 downloads on 2026-12-13, version unchanged): the first column now shows a
+  thumbnail of each image resource (made in the background only for rows on screen, so large files stay fast; strips
+  of icons show their first icon) and an icon of the kind for other resources; the pencil for changed resources sits
+  on it. Clicking the Name, Folder, Type or Size header sorts the list by that column, clicking it again reverses the
+  order (Size sorts by bytes); the selection and the filter are kept (new string `RccEditor.ClickToSortClickAgainTo` in
+  all five languages). Website: the Downloads page's What's New lists the 9.1 changes.
 
 ### Fixed
 

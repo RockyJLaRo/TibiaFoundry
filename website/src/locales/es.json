@@ -838,6 +838,10 @@
       "more": "Sobre el creador"
     }
   },
+  "new91": {
+    "item1": "<b>Marcas de apariencia de Tibia 15.40</b>: las dos nuevas propiedades de objetos de la actualización de invierno de 2026, objeto de tarea de entrega e ingrediente de imbuement, se leen por su nombre en filtros, exportaciones, comparaciones y el Assets Editor.",
+    "item2": "<b>Lista del RCC Editor</b>: una pequeña vista previa de cada recurso de imagen directamente en la lista, y las columnas Nombre, Carpeta, Tipo y Tamaño se ordenan con un clic (otro clic invierte el orden)."
+  },
   "new905": {
     "item1": "<b>Versión en la cabecera de la ventana</b>: la cabecera del programa ahora dice «Tibia Foundry v{version}» sobre su lema, tomado siempre de la versión de la propia compilación.",
     "item2": "<b>Una sola versión, comprobada</b>: la página Acerca de, las propiedades del archivo, el instalador y los paquetes indican {version}; una comprobación automática compila una versión posterior y confirma que la cabecera la sigue.",

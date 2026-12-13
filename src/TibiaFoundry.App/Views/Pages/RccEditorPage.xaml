@@ -2,21 +2,76 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:TibiaFoundry.App.Controls"
-             xmlns:loc="clr-namespace:TibiaFoundry.App.Localization">
+             xmlns:loc="clr-namespace:TibiaFoundry.App.Localization"
+             xmlns:vm="clr-namespace:TibiaFoundry.App.ViewModels">
     <UserControl.Resources>
+        <!-- Clicking a header sorts by that column; clicking it again reverses the order. -->
+        <Style x:Key="SortHeader" TargetType="GridViewColumnHeader" BasedOn="{StaticResource {x:Type GridViewColumnHeader}}">
+            <Setter Property="Command" Value="{Binding DataContext.SortByCommand, RelativeSource={RelativeSource AncestorType=ListView}}" />
+            <Setter Property="ToolTip" Value="{loc:Tr RccEditor.ClickToSortClickAgainTo}" />
+        </Style>
+        <Style x:Key="SortByName" TargetType="GridViewColumnHeader" BasedOn="{StaticResource SortHeader}">
+            <Setter Property="CommandParameter" Value="{x:Static vm:RccSortColumn.Name}" />
+        </Style>
+        <Style x:Key="SortByFolder" TargetType="GridViewColumnHeader" BasedOn="{StaticResource SortHeader}">
+            <Setter Property="CommandParameter" Value="{x:Static vm:RccSortColumn.Folder}" />
+        </Style>
+        <Style x:Key="SortByType" TargetType="GridViewColumnHeader" BasedOn="{StaticResource SortHeader}">
+            <Setter Property="CommandParameter" Value="{x:Static vm:RccSortColumn.Type}" />
+        </Style>
+        <Style x:Key="SortBySize" TargetType="GridViewColumnHeader" BasedOn="{StaticResource SortHeader}">
+            <Setter Property="CommandParameter" Value="{x:Static vm:RccSortColumn.Size}" />
+        </Style>
+
         <GridView x:Key="EntryColumns" x:Shared="False">
-            <GridViewColumn Header="" Width="26">
+            <!-- Preview: a thumbnail of image resources (made when the row is shown), an icon of the kind otherwise; a pencil marks changed resources. -->
+            <GridViewColumn Header="" Width="38">
                 <GridViewColumn.CellTemplate>
                     <DataTemplate>
-                        <TextBlock Text="&#xE70F;" Style="{StaticResource Icon}" FontSize="11" Foreground="{DynamicResource App.Accent}" ToolTip="{loc:Tr RccEditor.ChangedInThisSession}"
-                                   Visibility="{Binding IsModified, Converter={StaticResource BoolToVisibility}}" />
+                        <Grid Width="24" Height="24">
+                            <TextBlock Text="{Binding KindGlyph}" Style="{StaticResource Icon}" FontSize="15" Foreground="{DynamicResource App.TextSecondary}"
+                                       Visibility="{Binding Thumbnail, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}" />
+                            <Image Source="{Binding Thumbnail}" Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{loc:Tr RccEditor.ResourcePreview}" />
+                            <Border Width="13" Height="13" CornerRadius="7" Background="{DynamicResource App.Surface}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-3"
+                                    ToolTip="{loc:Tr RccEditor.ChangedInThisSession}" Visibility="{Binding IsModified, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="&#xE70F;" Style="{StaticResource Icon}" FontSize="9" Foreground="{DynamicResource App.Accent}" />
+                            </Border>
+                        </Grid>
                     </DataTemplate>
                 </GridViewColumn.CellTemplate>
             </GridViewColumn>
-            <GridViewColumn Header="{loc:Tr Common.Name}" Width="230" DisplayMemberBinding="{Binding Name}" />
-            <GridViewColumn Header="{loc:Tr Common.Folder}" Width="200" DisplayMemberBinding="{Binding Folder}" />
-            <GridViewColumn Header="{loc:Tr Common.Type}" Width="56" DisplayMemberBinding="{Binding Type}" />
-            <GridViewColumn Header="{loc:Tr Common.Size}" Width="84">
+            <GridViewColumn Width="230" DisplayMemberBinding="{Binding Name}" HeaderContainerStyle="{StaticResource SortByName}">
+                <GridViewColumn.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{loc:Tr Common.Name}" />
+                        <TextBlock Text="{Binding NameSortGlyph}" Style="{StaticResource Icon}" FontSize="9" Margin="6,1,0,0" />
+                    </StackPanel>
+                </GridViewColumn.Header>
+            </GridViewColumn>
+            <GridViewColumn Width="200" DisplayMemberBinding="{Binding Folder}" HeaderContainerStyle="{StaticResource SortByFolder}">
+                <GridViewColumn.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{loc:Tr Common.Folder}" />
+                        <TextBlock Text="{Binding FolderSortGlyph}" Style="{StaticResource Icon}" FontSize="9" Margin="6,1,0,0" />
+                    </StackPanel>
+                </GridViewColumn.Header>
+            </GridViewColumn>
+            <GridViewColumn Width="64" DisplayMemberBinding="{Binding Type}" HeaderContainerStyle="{StaticResource SortByType}">
+                <GridViewColumn.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{loc:Tr Common.Type}" />
+                        <TextBlock Text="{Binding TypeSortGlyph}" Style="{StaticResource Icon}" FontSize="9" Margin="6,1,0,0" />
+                    </StackPanel>
+                </GridViewColumn.Header>
+            </GridViewColumn>
+            <GridViewColumn Width="84" HeaderContainerStyle="{StaticResource SortBySize}">
+                <GridViewColumn.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{loc:Tr Common.Size}" />
+                        <TextBlock Text="{Binding SizeSortGlyph}" Style="{StaticResource Icon}" FontSize="9" Margin="6,1,0,0" />
+                    </StackPanel>
+                </GridViewColumn.Header>
                 <GridViewColumn.CellTemplate>
                     <DataTemplate><TextBlock Text="{Binding SizeText}" TextAlignment="Right" MinWidth="64" /></DataTemplate>
                 </GridViewColumn.CellTemplate>

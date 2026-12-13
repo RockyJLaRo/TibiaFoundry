@@ -2459,6 +2459,7 @@
     <!-- RccEditor -->
     <sys:String x:Key="RccEditor.ChangedInThisSession">Alterado nesta sessão</sys:String>
     <sys:String x:Key="RccEditor.Stored">Armazenado</sys:String>
+    <sys:String x:Key="RccEditor.ClickToSortClickAgainTo">Clique para ordenar por esta coluna; clique de novo para inverter a ordem.</sys:String>
     <sys:String x:Key="RccEditor.OpenAQtResourceFileRcc">Abrir um arquivo de recursos Qt (.rcc)</sys:String>
     <sys:String x:Key="RccEditor.ClientFile">Arquivo do cliente</sys:String>
     <sys:String x:Key="RccEditor.OpenTheInstalledClientSGraphics">Abrir o graphics_resources.rcc do cliente instalado (as alterações só podem ser salvas como cópia)</sys:String>
