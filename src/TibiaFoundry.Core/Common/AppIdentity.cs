@@ -27,15 +27,15 @@ public static class AppIdentity
     public const string Tagline = "Tibia Foundry - All your Tibia-Tools for TibiaWiki";
 
     /// <summary>
-    /// Version shown to users, e.g. "9.0" or "9.0.5". src/Directory.Build.props is the single source: the build writes it
+    /// Version shown to users, e.g. "9.0" or "9.1". src/Directory.Build.props is the single source: the build writes it
     /// into the assembly's informational version, which is read here (see <see cref="VersionOf"/>).
     /// </summary>
     public static string Version { get; } = VersionOf(typeof(AppIdentity).Assembly);
 
-    /// <summary>"Tibia Foundry 9.0.5".</summary>
+    /// <summary>"Tibia Foundry 9.1".</summary>
     public static string NameAndVersion => $"{Name} {Version}";
 
-    /// <summary>First line of the window header: "Tibia Foundry v9.0.5" for the version of this build.</summary>
+    /// <summary>First line of the window header: "Tibia Foundry v9.1" for the version of this build.</summary>
     public static string HeaderTitle => FormatHeaderTitle(Version);
 
     /// <summary>"Tibia Foundry v{version}". The header never contains a version of its own; it always shows this.</summary>

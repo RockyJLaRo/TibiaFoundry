@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 9.1 – 2026-12-13 (Tibia client 15.40 appearance flags)
+
+Release notes: [TibiaFoundry-9.1-ReleaseNotes.md](TibiaFoundry-9.1-ReleaseNotes.md).
+
+### Changed
+
+* Version **9.1** (tag `v9.1`); the Windows file version is 9.1.0.0.
 
 ### Fixed
 

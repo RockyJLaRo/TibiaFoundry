@@ -30,6 +30,13 @@ It reads the official files of your installed Tibia client — it never changes 
 | **Utilities** | Scripts | Batch renaming, image conversion and resizing (nearest-neighbor), checksums, backups, audits |
 | **Application** | Settings, Compatibility, Diagnostics, About | Preferences, compatibility after a Tibia update, logs, credits |
 
+### New in 9.1: Tibia client 15.40 support
+
+* the two appearance flags added by Tibia **15.40** (Winter Update 2026) are read by name: **delivery task item**
+  (`is_delivery_task_item`, items handed in for delivery tasks) and **imbuement ingredient** (`is_imbuement_ingredient`,
+  the 72 imbuement materials). Filter Appearances by either flag and export the list as JSON or an ID/name table;
+  the Assets Editor edits them, and the Compatibility check no longer reports unknown fields for the 15.40 client.
+
 ### New in 9.0.5: version in the window header, a new website
 
 * the window header reads **Tibia Foundry v9.0.5** above the tagline – always the version of the build itself
@@ -41,7 +48,7 @@ It reads the official files of your installed Tibia client — it never changes 
 
 * the **TibiaWiki Infobox Exporter** ([docs/26_TibiaWiki_Infobox_Exporter.md](docs/26_TibiaWiki_Infobox_Exporter.md)), Appearances → *Wiki infobox*: select an object and get `{{Infobox Object}}` markup filled from the client's own data – ID, names, flavortext (9.0.1), slot, level and vocations, hands and weapon type, imbuement slots, upgrade class, every object flag, light and map colour, stackable/marketable and the complete NPC trade (`npcvalue`, `npcprice`, `buyfrom`, `sellto`). Each value shows where it came from; values the client does not contain (implemented, weight, attack, armor…) are never guessed and are listed for you to fill in. Edit, copy, save as `.txt`, or save one file per selected object;
 * **safer saving**: settings, catalogs, manifests and other documents are flushed to the disk before they replace the old file; a backup "move" to another drive keeps the original until the copy is verified;
-* **one version source** (`src/Directory.Build.props`): the program, installer, packages and website all say the same version (**9.0.5** now);
+* **one version source** (`src/Directory.Build.props`): the program, installer, packages and website all say the same version (**9.1** now);
 * fixes: a numeric field could step more than once per click after a theme switch; a test assumed one particular client build.
 
 ### New in 8.8: the Asset Library and Content Studio
