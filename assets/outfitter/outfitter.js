@@ -96,6 +96,10 @@ $(function () {
         outfiter_mount_separator = outfiter_assets.outfiter_mount_separator,
         outfiter_creature_separator = outfiter_assets.outfiter_creature_separator,
         outfiter_f_names = outfiter_assets.outfiter_f_names,
+        // Tibia client ids of outfits and mounts (js/outfitter-client-ids.js) and the code writer
+        // (js/outfitter-tibia-code.js), for the "Tibia" outfit code. Without them the field says so.
+        outfiter_client_ids = window.OutfiterClientIds || null,
+        outfiter_tibia_code = window.OutfiterTibiaCode || null,
         //combine outfit names preserving indexes/ids (copy, so the asset list itself is not modified)
         outfiter_names = outfiter_names0.slice();
     if (outfiter_names100.length) {
@@ -322,6 +326,15 @@ $(function () {
         '</span>' +
         '<button type="button" class="copy_btn copy_url" title="Copy the link to this preview" aria-label="Copy link"></button>' +
         '</div>' +
+        // Outfit code for the Tibia client: paste it in the client's Customise Character window.
+        '<div class="url_input_cont tibia_code_cont">' +
+        '<span class="url_input_text" title="Outfit code for the Tibia client (paste it in Customise Character)">Tibia:&nbsp;</span>' +
+        '<span class="url_input_out">' +
+        '<input type="text" value="" readonly="readonly" class="dark_input tibia_code_code" aria-label="Outfit code for the Tibia client" title="Outfit code for the Tibia client (paste it in Customise Character)" />' +
+        '</span>' +
+        '<button type="button" class="copy_btn copy_tibia" title="Copy the outfit code for the Tibia client (paste it in Customise Character)" aria-label="Copy Tibia outfit code"></button>' +
+        '</div>' +
+        '<div class="tibia_code_note" role="status" hidden="hidden"></div>' +
         '<div class="template_code_code_cont"></div>' +
         '</div>' +
         '</div>' +
@@ -621,6 +634,39 @@ $(function () {
                 params.push('height=' + canvas_zoom.height);
                 params.push('width=' + canvas_zoom.width);
                 return params.join('|');
+            },
+            // Outfit code for the Tibia client (Customise Character -> paste) for the current options:
+            // { code: '...', note: '' } or { code: '', note: 'why there is none' }. Uses the client's own
+            // look-type ids (js/outfitter-client-ids.js); an item without a known id gets no code, never a guess.
+            outfiter_gen_tibia_code = function () {
+                var
+                    outfit_n = outfiter_names[outfiter_GET.outfit],
+                    mount_n = outfiter_mount_names[outfiter_GET.mount],
+                    ids, mount_id = 0, mount_note = '', addons;
+                if (!outfiter_client_ids || !outfiter_tibia_code) { return { code: '', note: 'The Tibia code is not available (its scripts did not load).' }; }
+                if (outfiter_GET.creature > 0 || outfiter_GET.outfit === outfiter_outfit_none_id ||
+                        (outfiter_GET.outfit >= 100 && outfiter_GET.outfit < 200)) {
+                    return { code: '', note: 'Only player outfits have a Tibia code.' };
+                }
+                ids = outfiter_client_ids.outfits[outfit_n];
+                if (!ids) { return { code: '', note: 'No Tibia client id is known for this outfit yet.' }; }
+                if (outfiter_GET.mount > 0 && outfiter_m_names[outfit_n] !== true) {
+                    mount_id = outfiter_client_ids.mounts[mount_n] || 0;
+                    if (!mount_id) { mount_note = 'Without the mount: no Tibia client id is known for it yet.'; }
+                }
+                addons = outfiter_a_names[outfit_n] === true ? 0 : (outfiter_GET.addon1 ? 1 : 0) | (outfiter_GET.addon2 ? 2 : 0);
+                return {
+                    code: outfiter_tibia_code.encode({
+                        outfitId: ids[outfiter_GET.female ? 1 : 0],
+                        colors: [outfiter_GET.c1, outfiter_GET.c2, outfiter_GET.c3, outfiter_GET.c4],
+                        addons: addons,
+                        mountId: mount_id,
+                        // a mount's colours only count when it can be recoloured (as in the client's own codes)
+                        mountColors: mount_id && outfiter_mount_colourisable[mount_n] === true ?
+                                [outfiter_GET.mc1, outfiter_GET.mc2, outfiter_GET.mc3, outfiter_GET.mc4] : [0, 0, 0, 0]
+                    }),
+                    note: mount_note
+                };
             },
             //get options from currently selected options
             outfiter_options_to_get = function () {
@@ -1740,6 +1786,16 @@ $(function () {
 
                 outfiter_hide_body(false);
                 outfiter_apply_zoom();
+
+                // The Tibia code (after outfiter_hide_body, which re-enables every button).
+                (function () {
+                    var tibia = outfiter_gen_tibia_code();
+                    ogebi('tibia_code_code').val(tibia.code).attr('placeholder', tibia.note)
+                        .attr('title', tibia.note || 'Outfit code for the Tibia client (paste it in Customise Character)');
+                    ogebi('copy_tibia').prop('disabled', !tibia.code);
+                    // a note next to a code (e.g. the mount was left out) must be visible, not only a placeholder
+                    ogebi('tibia_code_note').text(tibia.code ? tibia.note : '').prop('hidden', !(tibia.code && tibia.note));
+                }());
 
                 // Colours: what can be recoloured right now? A recolourable creature uses the
                 // "Outfit" colours (c1-c4); the "Mount" colours (mc1-mc4) only exist for
@@ -3496,6 +3552,7 @@ $(function () {
                     if (e.which === 13) { e.preventDefault(); outfiter_do_addon(); }
                 });
                 ogebi('url_input').on('click', function () { $(this).select(); });
+                ogebi('tibia_code_code').on('click', function () { $(this).select(); });
                 // the template field is rebuilt on every redraw, so listen on the container
                 $this_main.on('click', '.template_code_code', function () { $(this).select(); });
 
@@ -3529,6 +3586,10 @@ $(function () {
                 $this_main.on('click', '.copy_url', function (e) {
                     e.preventDefault();
                     outfiter_copy_text(ogebi('url_input').val(), 'Link');
+                });
+                $this_main.on('click', '.copy_tibia', function (e) {
+                    e.preventDefault();
+                    outfiter_copy_text(ogebi('tibia_code_code').val(), 'Tibia outfit code');
                 });
                 $this_main.on('click', '.copy_template', function (e) {
                     e.preventDefault();

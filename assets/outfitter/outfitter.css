@@ -889,6 +889,7 @@
 
 /* The Template field looks exactly like the Link field. */
 .outfiter .url_input,
+.outfiter .tibia_code_code,
 .outfiter .template_code_code {
     display: flex;
     flex-wrap: nowrap;
@@ -916,6 +917,24 @@
 
 .outfiter .copy_btn:active {
     border-color: #2a2a2a #757575 #757575 #2a2a2a;
+}
+
+/* why the Tibia code leaves something out (e.g. a mount without a known client id) */
+.outfiter .tibia_code_note {
+    margin: -2px 0 5px 0;
+    font-size: 11px;
+    line-height: 14px;
+    color: #c9c9c9;
+}
+
+.outfiter .tibia_code_note[hidden] {
+    display: none;
+}
+
+/* no Tibia code for the current selection (the field's placeholder says why) */
+.outfiter .copy_btn:disabled {
+    opacity: 0.4;
+    cursor: default;
 }
 
 .outfiter .anistep_panel {
@@ -1567,6 +1586,7 @@
 
     .outfiter input[type="text"].charn,
     .outfiter input[type="text"].url_input,
+    .outfiter input[type="text"].tibia_code_code,
     .outfiter input[type="text"].template_code_code {
         font-size: 11px;
         line-height: 14px;
@@ -1643,6 +1663,7 @@
     .outfiter .colors_cont { order: 41; }
     .outfiter .charn_cont { order: 50; }
     .outfiter .url_input_cont { order: 60; }
+    .outfiter .tibia_code_note { order: 60; }
     .outfiter .template_code_code_cont { order: 61; }
     .outfiter .anistep_panel { order: 70; }
     .outfiter .hide_canvas { order: 99; position: absolute; width: 0; overflow: hidden; }
