@@ -9,7 +9,7 @@ SHA-256, compared with SHA256SUMS.txt.
   MSI ZIP      contains exactly TibiaFoundry-<v>.msi; the extracted MSI is byte-identical to the standalone copy, is a
                Windows Installer database (OLE header), ProductName "Tibia Foundry", ProductVersion <v>, installs
                TibiaFoundry.exe; WiX ICE validation when it can run.
-  Portable ZIP the single TibiaFoundry.exe (file version <v>.0, product version <v>), notices and README for <v>;
+  Portable ZIP the single TibiaFoundry.exe (file version <v> padded to four parts, product version <v>), notices and README for <v>;
                --smoke: extracted into an empty folder and started with the program's own UI self-check
                (--ui-snapshot): header "Tibia Foundry v<v>", no failed check, portable data folder next to the program.
   Source ZIP   solution, version file, tests, packaging and website sources; no website/site, release outputs or
@@ -156,7 +156,7 @@ def main():
             (ok if f"Tibia Foundry {v} " in notices else problem)(pz, f"notices first line: {notices.strip()}")
             fv, pv, pn = file_versions(os.path.join(folder, "TibiaFoundry.exe"))
             report["archives"][pz].update(file_version=fv, product_version=pv)
-            (ok if fv == f"{v}.0" and pv == v else problem)(pz, f"TibiaFoundry.exe file version {fv}, product version {pv}")
+            (ok if fv == ".".join((v.split(".") + ["0", "0", "0"])[:3]) + ".0" and pv == v else problem)  # 9.1 -> 9.1.0.0, 9.0.5 -> 9.0.5.0(pz, f"TibiaFoundry.exe file version {fv}, product version {pv}")
             if "--smoke" in args:
                 snap = os.path.join(tmp, "portable-snapshot")
                 r = subprocess.run([os.path.join(folder, "TibiaFoundry.exe"), "--ui-snapshot", snap, "--theme", "dark"], capture_output=True, timeout=1800)
