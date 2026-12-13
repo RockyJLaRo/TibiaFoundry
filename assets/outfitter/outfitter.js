@@ -100,6 +100,9 @@ $(function () {
         // (js/outfitter-tibia-code.js), for the "Tibia" outfit code. Without them the field says so.
         outfiter_client_ids = window.OutfiterClientIds || null,
         outfiter_tibia_code = window.OutfiterTibiaCode || null,
+        // Decodes the sprite sheets' PNG data itself (js/outfitter-png.js), so their key colours are read
+        // exactly even where the browser alters pixels read back from a canvas (fingerprinting protection).
+        outfiter_png = window.OutfiterPng && window.OutfiterPng.supported() ? window.OutfiterPng : null,
         //combine outfit names preserving indexes/ids (copy, so the asset list itself is not modified)
         outfiter_names = outfiter_names0.slice();
     if (outfiter_names100.length) {
@@ -728,21 +731,32 @@ $(function () {
 
                 par = outfiter_parameters_get({ x: 0, y: 0, w: 64, h: 64, src: 'main', pink: true }, par);
                 var
-                    big_canvas, context, r, p, m,
+                    big_canvas, context, r, p, m, $img, sx, sy, exact, sheet, row, from, to,
                     outfit_n = outfiter_names[outfiter_GET.outfit],
                     is_4096h = par.src === 'main' && outfiter_4096h[outfit_n] === true;
 
-                if (par.src === 'mount') { big_canvas = canvas_mount; }
-                else if (par.src === 'creature') { big_canvas = canvas_creature; }
-                else { big_canvas = canvas_main; }
+                if (par.src === 'mount') { big_canvas = canvas_mount; $img = ogebi('mount_image'); }
+                else if (par.src === 'creature') { big_canvas = canvas_creature; $img = ogebi('creature_image'); }
+                else { big_canvas = canvas_main; $img = ogebi('main_image'); }
 
-                context = big_canvas.getContext('2d');
-                r = context.getImageData(
-                    (is_4096h && par.y >= 64 ? (Math.floor(par.y / 64) * 8) + par.x : par.x) * par.w,
-                    (is_4096h && par.y >= 64 ? par.y - 64 : par.y) * par.h,
-                    par.w,
-                    par.h
-                );
+                sx = (is_4096h && par.y >= 64 ? (Math.floor(par.y / 64) * 8) + par.x : par.x) * par.w;
+                sy = (is_4096h && par.y >= 64 ? par.y - 64 : par.y) * par.h;
+                exact = $img.data('outfiter_pixels');
+                if (exact && exact.src === $img.attr('src')) {
+                    // exact pixels decoded from the PNG; outside the sheet stays transparent, like getImageData
+                    sheet = exact.sheet;
+                    r = canvas_work.getContext('2d').createImageData(par.w, par.h);
+                    for (row = 0; row < par.h; row++) {
+                        if (sy + row < 0 || sy + row >= sheet.height) { continue; }
+                        from = Math.max(0, sx); to = Math.min(sheet.width, sx + par.w);
+                        if (to > from) {
+                            r.data.set(sheet.data.subarray(((sy + row) * sheet.width + from) * 4, ((sy + row) * sheet.width + to) * 4), (row * par.w + from - sx) * 4);
+                        }
+                    }
+                } else {
+                    context = big_canvas.getContext('2d');
+                    r = context.getImageData(sx, sy, par.w, par.h);
+                }
                 if (par.pink) {
                     p = 0; m = r.width * r.height * 4;
                     while (p < m) { if (r.data[p] === 255 && r.data[p + 1] === 0 && r.data[p + 2] === 255) { r.data[p + 3] = 0; } p += 4; }
@@ -1115,8 +1129,21 @@ $(function () {
                         if (type === 'mount') { $img = ogebi('mount_image'); }
                         else if (type === 'creature') { $img = ogebi('creature_image'); }
                         else { $img = ogebi('main_image'); }
-                        $img.data({ outfiter_token: token, outfiter_file: file_url });
-                        $img.attr('src', '').attr('src', sprite.dataUri);
+                        var show = function (pixels) {
+                            if (token !== outfiter_load_token) { return; }
+                            // the exact pixels belong to this data URI only (see outfiter_pixels_get_sub)
+                            $img.data({ outfiter_token: token, outfiter_file: file_url, outfiter_pixels: pixels ? { src: sprite.dataUri, sheet: pixels } : null });
+                            $img.attr('src', '').attr('src', sprite.dataUri);
+                        };
+                        if (outfiter_png) {
+                            // decode first, then show: the picture is drawn when the image has loaded
+                            outfiter_png.decodeBase64(sprite.base64).then(show, function (e) {
+                                if (window.console && console.warn) { console.warn('[Outfitter] ' + file_url + ': exact PNG decoding failed, reading the canvas instead (' + (e && e.message) + ')'); }
+                                show(null);
+                            });
+                        } else {
+                            show(null);
+                        }
                     },
                     preview_text = outfiter_preview && outfiter_preview.files ? outfiter_preview.files[utype + '/' + iname] : undefined,
                     ajax_call = function () {
