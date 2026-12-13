@@ -1208,6 +1208,8 @@
     <sys:String x:Key="ClientConverter.SkillWheelGem">gema da skill wheel</sys:String>
     <sys:String x:Key="ClientConverter.DualWielding">empunhadura dupla</sys:String>
     <sys:String x:Key="ClientConverter.ImbuementSlots">slots de imbuement</sys:String>
+    <sys:String x:Key="ClientConverter.DeliveryTaskItem">item de tarefa de entrega</sys:String>
+    <sys:String x:Key="ClientConverter.ImbuementIngredient">ingrediente de imbuement</sys:String>
     <sys:String x:Key="ClientConverter.WeaponType">tipo de arma</sys:String>
     <sys:String x:Key="ClientConverter.VocationAndLevelRestrictionsStoredOnly">restrições de vocação e nível (armazenadas somente com dados do market)</sys:String>
     <sys:String x:Key="ClientConverter.NamesStoredOnlyWithMarketData">nomes (armazenados somente com dados do market)</sys:String>
@@ -3898,6 +3900,8 @@
     <sys:String x:Key="ProtoPropertyEditor.OnlyTheseVocationsCanUseIt">Só estas vocações podem usá-lo.</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.MinimumLevel">Nível mínimo</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.WeaponType">Tipo de arma</sys:String>
+    <sys:String x:Key="ProtoPropertyEditor.DeliveryTaskItem">Item de tarefa de entrega</sys:String>
+    <sys:String x:Key="ProtoPropertyEditor.ImbuementIngredient">Ingrediente de imbuement</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.FrameGroupType">Tipo de grupo de quadros</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.IdleAndMovingForOutfitsObject">Parado e em movimento para outfits; objeto para todo o resto.</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.BoundingSquare">Quadrado delimitador</sys:String>

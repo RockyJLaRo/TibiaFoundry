@@ -7,6 +7,7 @@ using TibiaFoundry.Core.Appearances;
 using TibiaFoundry.Core.Assets;
 using TibiaFoundry.Core.Compatibility;
 using TibiaFoundry.Core.Compression;
+using TibiaFoundry.Core.Export;
 using TibiaFoundry.Core.Imaging;
 using TibiaFoundry.Core.Protobuf;
 using TibiaFoundry.Core.Settings;
@@ -44,6 +45,46 @@ public sealed class CompatibilityTests(ITestOutputHelper output)
         byte[] data = ProtoLoader.ReadShared(TestData.Client.FindAssetFile(AssetTypes.Appearances)!);
         var report = SchemaInspector.Inspect(Appearances.Descriptor, data);
         Assert.True(report.IsExact, string.Join("; ", report.Drift));
+    }
+
+    [Fact]
+    public void ClientFifteenFortyFlagsAreKnownAndRoundTrip()
+    {
+        // Client 15.40 added AppearanceFlags 65 and 66 (names from the client's embedded descriptor).
+        var a = Appearances.Parser.ParseFrom(SmallAppearances());
+        a.Object[0].Flags = new AppearanceFlags { IsDeliveryTaskItem = true, IsImbuementIngredient = true };
+        byte[] data = a.ToByteArray();
+
+        Assert.True(SchemaInspector.Inspect(Appearances.Descriptor, data).IsExact);
+        string json = new JsonFormatter(JsonFormatter.Settings.Default).Format(Appearances.Parser.ParseFrom(data));
+        Assert.Contains("isDeliveryTaskItem", json);
+        Assert.Contains("isImbuementIngredient", json);
+
+        // The Assets Editor's form keeps them as named fields (not unknown ones) and writes them back.
+        var editable = TibiaFoundry.Core.Editing.Model.EditableAppearances.Parser.ParseFrom(data);
+        Assert.True(editable.Object[0].Flags.IsDeliveryTaskItem);
+        Assert.True(editable.Object[0].Flags.IsImbuementIngredient);
+        Assert.Equal(Appearances.Parser.ParseFrom(data), Appearances.Parser.ParseFrom(editable.ToByteArray()));
+
+        Assert.Contains(AppearanceFilter.FlagDefinitions, f => f.Name == "is_delivery_task_item" && f.IsSet(a.Object[0]));
+        Assert.Contains(AppearanceFilter.FlagDefinitions, f => f.Name == "is_imbuement_ingredient" && f.IsSet(a.Object[0]));
+    }
+
+    [Theory]
+    [InlineData("is_delivery_task_item", "IsDeliveryTaskItem")]
+    [InlineData("is_imbuement_ingredient", "IsImbuementIngredient")]
+    public void ClientFifteenFortyFlagListsCanBeExported(string flag, string jsonProperty)
+    {
+        // The same path as Appearances → Filters (tick the flag) → export the listed appearances.
+        var db = SharedData.Appearances;
+        var listed = AppearanceFilter.Apply(db.List(AppearanceKind.Object), [AppearanceFilter.Flag(AppearanceFilter.FlagDefinitions.Single(f => f.Name == flag))], FilterMode.IncludeAll);
+        if (listed.Count == 0) Assert.Skip($"The client data in use has no object with {flag} (older than 15.40).");
+        var field = AppearanceFlags.Descriptor.FindFieldByName(flag);
+        Assert.All(listed, a => Assert.True((bool)field.Accessor.GetValue(a.Flags)));
+        string table = JsonExport.IdNameTable(listed);
+        Assert.Equal(listed.Count, table.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Contains($"\"{jsonProperty}\": true", JsonExport.Serialize(listed)); // "Export as JSON" uses the C# property names
+        output.WriteLine($"{flag}: {listed.Count} objects");
     }
 
     // ------------------------------------------------------------------ schema drift (synthetic)

@@ -1208,6 +1208,8 @@
     <sys:String x:Key="ClientConverter.SkillWheelGem">Skill-Wheel-Edelstein</sys:String>
     <sys:String x:Key="ClientConverter.DualWielding">Beidhändigkeit</sys:String>
     <sys:String x:Key="ClientConverter.ImbuementSlots">Imbuement-Slots</sys:String>
+    <sys:String x:Key="ClientConverter.DeliveryTaskItem">Gegenstand für Lieferaufgaben</sys:String>
+    <sys:String x:Key="ClientConverter.ImbuementIngredient">Imbuement-Zutat</sys:String>
     <sys:String x:Key="ClientConverter.WeaponType">Waffentyp</sys:String>
     <sys:String x:Key="ClientConverter.VocationAndLevelRestrictionsStoredOnly">Berufungs- und Stufenbeschränkungen (nur mit Market-Daten gespeichert)</sys:String>
     <sys:String x:Key="ClientConverter.NamesStoredOnlyWithMarketData">Namen (nur mit Market-Daten gespeichert)</sys:String>
@@ -3898,6 +3900,8 @@
     <sys:String x:Key="ProtoPropertyEditor.OnlyTheseVocationsCanUseIt">Nur diese Berufungen können es verwenden.</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.MinimumLevel">Mindeststufe</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.WeaponType">Waffentyp</sys:String>
+    <sys:String x:Key="ProtoPropertyEditor.DeliveryTaskItem">Gegenstand für Lieferaufgaben</sys:String>
+    <sys:String x:Key="ProtoPropertyEditor.ImbuementIngredient">Imbuement-Zutat</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.FrameGroupType">Bildgruppentyp</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.IdleAndMovingForOutfitsObject">Stillstand und Bewegung für Outfits; Objekt für alles andere.</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.BoundingSquare">Begrenzungsquadrat</sys:String>

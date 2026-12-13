@@ -473,6 +473,8 @@ public static class ClientConverter
         if (f.Imbueable != null) CountNotStored(result, L.T("ClientConverter.ImbuementSlots"));
         if (f.Proficiency != null) CountNotStored(result, "proficiency");
         if (f.HasWeaponType) CountNotStored(result, L.T("ClientConverter.WeaponType"));
+        if (f.IsDeliveryTaskItem) CountNotStored(result, L.T("ClientConverter.DeliveryTaskItem"));
+        if (f.IsImbuementIngredient) CountNotStored(result, L.T("ClientConverter.ImbuementIngredient"));
         if ((f.RestrictToVocation.Count > 0 || f.HasMinimumLevel) && f.Market == null) CountNotStored(result, L.T("ClientConverter.VocationAndLevelRestrictionsStoredOnly"));
         if (a.HasName && f.Market == null) CountNotStored(result, L.T("ClientConverter.NamesStoredOnlyWithMarketData"));
         if (a.HasDescription) CountNotStored(result, "descriptions");

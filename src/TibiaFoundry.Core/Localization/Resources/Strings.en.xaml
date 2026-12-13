@@ -1208,6 +1208,8 @@
     <sys:String x:Key="ClientConverter.SkillWheelGem">skill wheel gem</sys:String>
     <sys:String x:Key="ClientConverter.DualWielding">dual wielding</sys:String>
     <sys:String x:Key="ClientConverter.ImbuementSlots">imbuement slots</sys:String>
+    <sys:String x:Key="ClientConverter.DeliveryTaskItem">delivery task item</sys:String>
+    <sys:String x:Key="ClientConverter.ImbuementIngredient">imbuement ingredient</sys:String>
     <sys:String x:Key="ClientConverter.WeaponType">weapon type</sys:String>
     <sys:String x:Key="ClientConverter.VocationAndLevelRestrictionsStoredOnly">vocation and level restrictions (stored only with market data)</sys:String>
     <sys:String x:Key="ClientConverter.NamesStoredOnlyWithMarketData">names (stored only with market data)</sys:String>
@@ -3898,6 +3900,8 @@
     <sys:String x:Key="ProtoPropertyEditor.OnlyTheseVocationsCanUseIt">Only these vocations can use it.</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.MinimumLevel">Minimum level</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.WeaponType">Weapon type</sys:String>
+    <sys:String x:Key="ProtoPropertyEditor.DeliveryTaskItem">Delivery task item</sys:String>
+    <sys:String x:Key="ProtoPropertyEditor.ImbuementIngredient">Imbuement ingredient</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.FrameGroupType">Frame group type</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.IdleAndMovingForOutfitsObject">Idle and moving for outfits; object for everything else.</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.BoundingSquare">Bounding square</sys:String>

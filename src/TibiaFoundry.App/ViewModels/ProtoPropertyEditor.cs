@@ -368,6 +368,8 @@ public static class PropertyLabels
         ["restrict_to_vocation"] = ("Vocations", L.T("ProtoPropertyEditor.OnlyTheseVocationsCanUseIt")),
         ["minimum_level"] = (L.T("ProtoPropertyEditor.MinimumLevel"), ""),
         ["weapon_type"] = (L.T("ProtoPropertyEditor.WeaponType"), ""),
+        ["is_delivery_task_item"] = (L.T("ProtoPropertyEditor.DeliveryTaskItem"), ""),
+        ["is_imbuement_ingredient"] = (L.T("ProtoPropertyEditor.ImbuementIngredient"), ""),
         ["fixed_frame_group"] = (L.T("ProtoPropertyEditor.FrameGroupType"), L.T("ProtoPropertyEditor.IdleAndMovingForOutfitsObject")),
         ["sprite_info"] = (L.T("Common.Sprites"), ""),
         ["bounding_square"] = (L.T("ProtoPropertyEditor.BoundingSquare"), L.T("ProtoPropertyEditor.SizeOfTheSquareTheGraphic")),

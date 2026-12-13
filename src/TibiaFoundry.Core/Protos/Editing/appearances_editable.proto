@@ -137,6 +137,9 @@ message AppearanceFlags {
   optional uint32 minimum_level = 63;
   // WEAPON_TYPE value.
   optional int32 weapon_type = 64;
+  // Client 15.40.
+  optional bool is_delivery_task_item = 65;
+  optional bool is_imbuement_ingredient = 66;
 }
 
 message FlagBank { optional uint32 waypoints = 1; }

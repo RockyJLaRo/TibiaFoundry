@@ -131,6 +131,9 @@ message AppearanceFlags {
   repeated .tibia.protobuf.shared.VOCATION restrict_to_vocation = 62;
   uint32 minimum_level = 63;
   .tibia.protobuf.shared.WEAPON_TYPE weapon_type = 64;
+  // Client 15.40 (Winter Update 2026); names as in the client's own descriptor.
+  bool is_delivery_task_item = 65;
+  bool is_imbuement_ingredient = 66;
 }
 
 message AppearanceFlagImbueable {

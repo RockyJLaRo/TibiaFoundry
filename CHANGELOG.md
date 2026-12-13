@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+* **Client 15.40 (Winter Update 2026) appearance flags:** the client added two boolean `AppearanceFlags` fields that
+  Tibia Foundry read as unknown fields (`CompatibilityTests.RealAppearancesHaveNoUnknownSchemaFields` failed:
+  "unknown field 65 (Varint), 504×; unknown field 66 (Varint), 72×"). Both are now in `appearances.proto` and
+  `appearances_editable.proto`, under the names in the client's own embedded descriptor:
+  * `is_delivery_task_item = 65`: 504 objects, almost all creature products (421) plus some equipment. These are the
+    items handed in for delivery tasks of the hunting task system.
+  * `is_imbuement_ingredient = 66`: the 72 imbuement materials (24 imbuements × 3 tiers).
+  With the fields known, they show up by name in JSON export and comparison, the appearance flag filter and the Assets
+  Editor flag filter (all built from the descriptor), and the property editor labels them (new strings
+  `ProtoPropertyEditor.DeliveryTaskItem` / `.ImbuementIngredient` in all five languages). The client converter reports
+  them as not storable in the legacy `.dat` format (`ClientConverter.DeliveryTaskItem` / `.ImbuementIngredient`).
+  The Item Catalog's fixed list of client properties and the wiki infobox export are unchanged: neither has a matching
+  property for these flags.
+* Lists of either flag can be exported: Appearances → Filters, tick `is_delivery_task_item` or `is_imbuement_ingredient`,
+  apply, then export the listed appearances (JSON, ID/name table or clipboard).
+* New tests `CompatibilityTests.ClientFifteenFortyFlagsAreKnownAndRoundTrip` and
+  `ClientFifteenFortyFlagListsCanBeExported` (real client: 504 and 72 objects).
+
 ## 9.0.5 – 2026-11-17 (version in the window header, single version source, new website)
 
 Release notes: [TibiaFoundry-9.0.5-ReleaseNotes.md](TibiaFoundry-9.0.5-ReleaseNotes.md).

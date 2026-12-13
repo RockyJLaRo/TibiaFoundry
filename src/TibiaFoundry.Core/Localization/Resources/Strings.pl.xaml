@@ -1208,6 +1208,8 @@
     <sys:String x:Key="ClientConverter.SkillWheelGem">klejnot skill wheel</sys:String>
     <sys:String x:Key="ClientConverter.DualWielding">walka dwiema brońmi</sys:String>
     <sys:String x:Key="ClientConverter.ImbuementSlots">sloty imbuementów</sys:String>
+    <sys:String x:Key="ClientConverter.DeliveryTaskItem">przedmiot zadania dostawy</sys:String>
+    <sys:String x:Key="ClientConverter.ImbuementIngredient">składnik imbuementu</sys:String>
     <sys:String x:Key="ClientConverter.WeaponType">typ broni</sys:String>
     <sys:String x:Key="ClientConverter.VocationAndLevelRestrictionsStoredOnly">ograniczenia profesji i poziomu (zapisywane tylko z danymi marketu)</sys:String>
     <sys:String x:Key="ClientConverter.NamesStoredOnlyWithMarketData">nazwy (zapisywane tylko z danymi marketu)</sys:String>
@@ -3826,6 +3828,8 @@
     <sys:String x:Key="ProtoPropertyEditor.OnlyTheseVocationsCanUseIt">Mogą go używać tylko te profesje.</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.MinimumLevel">Minimalny poziom</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.WeaponType">Typ broni</sys:String>
+    <sys:String x:Key="ProtoPropertyEditor.DeliveryTaskItem">Przedmiot zadania dostawy</sys:String>
+    <sys:String x:Key="ProtoPropertyEditor.ImbuementIngredient">Składnik imbuementu</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.FrameGroupType">Typ grupy klatek</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.IdleAndMovingForOutfitsObject">Bezruch i ruch dla strojów; obiekt dla wszystkiego innego.</sys:String>
     <sys:String x:Key="ProtoPropertyEditor.BoundingSquare">Kwadrat ograniczający</sys:String>
