@@ -80,6 +80,14 @@
       return h("div", null, h("dt", { text: p[0] }), h("dd", null, p[1]));
     }));
   }
+  function phone() { return !!(window.matchMedia && matchMedia("(max-width: 639.98px)").matches); }   // rows are cards there: shorter lists first
+  /** Key figures: [label, value, note]. */
+  function statTiles(list) {
+    return h("dl", { class: "stat-tiles" }, list.filter(function (x) { return x && x[1] != null && x[1] !== ""; }).map(function (x) {
+      return h("div", { class: "stat-tile" }, h("dt", { text: x[0] }), h("dd", null, x[1]), x[2] ? h("p", { class: "stat-tile-note" }, x[2]) : null);
+    }));
+  }
+  function regionName(r) { var k = "js.region." + String(r).toLowerCase().replace(/\s+/g, ""), v = t(k); return v === k ? r : v; }
   function section(title, body, id) { return h("section", { class: "data-section", "aria-labelledby": id || null }, h("h2", { id: id || null, text: title }), body); }
   function copyButton(text, label) {
     return h("button", { type: "button", class: "btn btn-small btn-quiet", "data-copy": text }, icon("copy"), h("span", { class: "copy-label", text: label || t("js.copy") }));
@@ -446,11 +454,11 @@
         h("div", { class: "head-actions" }, copyButton(c.name, t("js.copyName")),
           copyButton(characterWiki(all), t("js.copyWiki")), ext(tibiaUrl(r.data, tibiaCharacter(c.name)), t("js.openTibia"), "btn btn-small")));
       var acc0 = all.account_information || {};
-      var stats = h("dl", { class: "stat-tiles" }, [
+      var stats = statTiles([
         [t("js.level"), num(c.level)], [t("js.achievementPoints"), num(c.achievement_points)],
         [t("js.lastLogin"), c.last_login ? fmtDate(c.last_login, true) : null], [t("js.accountStatus"), c.account_status],
         [t("js.created"), acc0.created ? fmtDate(acc0.created) : null], [t("js.guild"), c.guild && c.guild.name ? c.guild.name : null],
-      ].filter(function (x) { return x[1] != null && x[1] !== ""; }).map(function (x) { return h("div", { class: "stat-tile" }, h("dt", { text: x[0] }), h("dd", { text: x[1] })); }));
+      ]);
       var info = dl([
         [t("js.name"), c.name], [t("js.formerNames"), (c.former_names || []).join(", ")], [t("js.title"), c.title],
         [t("js.sexLabel"), c.sex ? t("js.sex." + c.sex) : null], [t("js.vocation"), c.vocation], [t("js.level"), num(c.level)],
@@ -524,23 +532,46 @@
       ["Account status", c.account_status], ["Source", "TibiaData / Tibia.com, " + new Date().toISOString().slice(0, 10)]]);
   }
 
+  // Every world now: the figures, where people play, then the list, busiest first, by region and PvP type. The region chosen last
+  // (here or on the home page) stays chosen while the browser tab is open.
+  var REGION_KEY = "tf-worlds-region";
   V.worlds = function (p, ctx) {
     ctx.title(t("js.toolWorlds"));
     return ctx.load("worlds", [], function (r) {
-      var w = r.data.worlds;
+      var w = r.data.worlds, list = w.regular_worlds || [], I = window.TFInsights, S = window.TFStats;
+      var ends = I.extremes(list), regions = I.regions(list), max = list.reduce(function (m, x) { return Math.max(m, x.players_online || 0); }, 0);
+      var pick = { region: "", pvp: "" };
+      try { pick.region = sessionStorage.getItem(REGION_KEY) || ""; } catch (e) { /* nothing remembered */ }
+      if (!regions.some(function (x) { return x.region === pick.region; })) pick.region = "";
       var cols = [
         { key: "name", label: t("js.world"), render: function (x) { return link("world/" + x.name, x.name); } },
-        { key: "players_online", label: t("js.online"), num: true },
-        { key: "location", label: t("js.location") }, { key: "pvp_type", label: t("js.pvpType") },
+        { key: "players_online", label: t("js.playersOnline"), num: true, render: function (x) { return x.players_online == null ? null : S.valueBar(x.players_online, max, num(x.players_online)); } },
+        { key: "location", label: t("js.location"), get: function (x) { return regionName(x.location); } }, { key: "pvp_type", label: t("js.pvpType") },
         { key: "transfer_type", label: t("js.transfer") },
         { key: "premium_only", label: t("js.premium"), get: function (x) { return yesNo(x.premium_only); } },
         { key: "battleye_protected", label: "BattlEye", type: "date", sortValue: function (x) { return x.battleye_protected ? (x.battleye_date || "1970-01-01") : null; }, get: function (x) { return x.battleye_protected ? (x.battleye_date ? fmtDate(x.battleye_date) : t("js.yes")) : t("js.no"); } },
         { key: "game_world_type", label: t("js.worldType") }
       ];
+      var types = list.map(function (x) { return x.pvp_type; }).filter(function (x, i, all) { return x && all.indexOf(x) === i; }).sort();
+      function apply() {
+        try { if (pick.region) sessionStorage.setItem(REGION_KEY, pick.region); else sessionStorage.removeItem(REGION_KEY); } catch (e) { /* not kept */ }
+        worldsTable.setFilter(pick.region || pick.pvp ? function (x) { return (!pick.region || x.location === pick.region) && (!pick.pvp || x.pvp_type === pick.pvp); } : null);
+      }
+      var regionField = selectField(t("js.location"), [["", t("js.allRegions")]].concat(regions.map(function (x) { return [x.region, regionName(x.region)]; })), pick.region, function (v) { pick.region = v; apply(); });
+      var worldsTable = table({ caption: t("js.toolWorlds"), columns: cols, rows: list, sort: "players_online", sortDir: -1, pageSize: phone() ? 20 : 200, filterPlaceholder: t("js.findWorld"),
+        controls: h("div", { class: "controls" }, regionField, selectField(t("js.pvpType"), [["", t("js.allTypes")]].concat(types.map(function (x) { return [x, x]; })), "", function (v) { pick.pvp = v; apply(); })) });
+      if (pick.region) apply();
+      function show(region) { return function () { pick.region = region; regionField.querySelector("select").value = region; apply(); worldsTable.scrollIntoView({ block: "start" }); }; }
+      function worldTile(x) { return x ? link("world/" + x.name, x.name) : null; }
       var parts = [h("h2", { class: "view-title", text: t("js.toolWorlds") }), viewSwitch(tracked() ? TFTracker.links.worlds() : null),
-        dl([[t("js.playersOnline"), num(w.players_online)], [t("js.record"), t("js.recordOn", { n: num(w.record_players), date: fmtDate(w.record_date, true) })],
-            [t("js.worldCount"), num((w.regular_worlds || []).length + (w.tournament_worlds || []).length)]]),
-        table({ caption: t("js.toolWorlds"), columns: cols, rows: w.regular_worlds || [], sort: "name", pageSize: 200 })];
+        statTiles([[t("js.playersOnline"), num(w.players_online), t("js.onWorlds", { n: num(list.length + (w.tournament_worlds || []).length) })],
+          [t("js.busiestWorld"), worldTile(ends && ends.most), ends && ends.most ? t("js.onlineN", { n: num(ends.most.players_online) }) : null],
+          [t("js.quietestWorld"), worldTile(ends && ends.least), ends && ends.least ? t("js.onlineN", { n: num(ends.least.players_online) }) : null],
+          [t("js.record"), num(w.record_players), fmtDate(w.record_date, true)]]),
+        regions.length > 1 ? section(t("js.byRegion"), S.barList(regions.map(function (x) {
+          return { label: h("button", { type: "button", class: "link-button", onclick: show(x.region), text: regionName(x.region) }), value: x.players, text: num(x.players), note: t("js.regionNote", { n: num(x.worlds), pct: S.pct.format(x.share), world: x.busiest || "–" }) };
+        }), { stacked: true })) : null,
+        section(t("js.everyWorld"), worldsTable)];
       if ((w.tournament_worlds || []).length) parts.push(section(t("js.tournamentWorlds"), table({ caption: t("js.tournamentWorlds"), columns: cols, rows: w.tournament_worlds, filter: false })));
       parts.push(sourceLine(r));
       return parts;
@@ -553,9 +584,9 @@
     return ctx.load("world", [p.name], function (r) {
       var w = r.data.world;
       ctx.title(w.name);
-      var players = w.online_players || [];
+      var players = w.online_players || [], S = window.TFStats, vocs = window.TFInsights.vocations(players);
       return [
-        h("div", { class: "view-head" }, h("div", null, h("h2", { class: "view-title", text: w.name }), h("p", { class: "subtitle", text: [w.location, w.pvp_type].filter(Boolean).join(" · ") })),
+        h("div", { class: "view-head" }, h("div", null, h("h2", { class: "view-title", text: w.name }), h("p", { class: "subtitle", text: [w.location ? regionName(w.location) : null, w.pvp_type].filter(Boolean).join(" · ") })),
           h("div", { class: "head-actions" }, copyButton(w.name, t("js.copyName")))),
         viewSwitch(tracked() ? TFTracker.links.world(w.name) : null),
         worldBar(w.name, "overview", (function () {
@@ -565,14 +596,20 @@
         })()) || h("nav", { class: "chips", "aria-label": t("js.moreAboutWorld") }, [
           link("highscores/" + w.name + "/experience/all/1", t("js.toolHighscores"), { class: "chip" }), link("guilds/" + w.name, t("js.toolGuilds"), { class: "chip" }),
           link("houses/" + w.name + "/Thais", t("js.toolHouses"), { class: "chip" }), link("killstatistics/" + w.name, t("js.toolKills"), { class: "chip" })]),
-        dl([[t("js.status"), w.status === "online" ? t("js.online") : t("js.offline")], [t("js.playersOnline"), num(w.players_online)],
-          [t("js.record"), w.record_players ? t("js.recordOn", { n: num(w.record_players), date: fmtDate(w.record_date, true) }) : null],
-          [t("js.created"), fmtDate(w.creation_date)], [t("js.location"), w.location], [t("js.pvpType"), w.pvp_type], [t("js.transfer"), w.transfer_type],
-          [t("js.premium"), yesNo(w.premium_only)], ["BattlEye", w.battleye_protected ? (w.battleye_date ? t("js.since", { date: fmtDate(w.battleye_date) }) : t("js.yes")) : t("js.no")],
-          [t("js.worldType"), w.game_world_type], [t("js.questTitles"), (w.world_quest_titles || []).join(", ")]]),
-        section(t("js.onlinePlayers"), players.length ? table({ caption: t("js.onlinePlayers"), sort: "level", sortDir: -1, columns: [
+        statTiles([[t("js.playersOnline"), num(w.players_online), w.status === "online" ? t("js.online") : t("js.offline")],
+          [t("js.record"), w.record_players ? num(w.record_players) : null, w.record_date ? fmtDate(w.record_date, true) : null],
+          [t("js.location"), w.location ? regionName(w.location) : null], [t("js.pvpType"), w.pvp_type]]),
+        vocs.length > 1 ? section(t("js.byVocation"), S.barList(vocs.map(function (x) {
+          return { label: x.key === "none" ? t("js.noVocation") : vocationLabel(x.key), value: x.players, text: num(x.players), note: S.pct.format(x.players / players.length) };
+        }), { stacked: true })) : null,
+        section(t("js.onlinePlayers"), players.length ? table({ caption: t("js.onlinePlayers"), sort: "level", sortDir: -1, pageSize: phone() ? 25 : 100, columns: [
           { key: "name", label: t("js.name"), render: function (x) { return link("character/" + x.name, x.name); } },
           { key: "level", label: t("js.level"), num: true }, { key: "vocation", label: t("js.vocation") }], rows: players }) : empty(t("js.nobodyOnline"))),
+        section(t("js.aboutWorld"), dl([[t("js.status"), w.status === "online" ? t("js.online") : t("js.offline")],
+          [t("js.record"), w.record_players ? t("js.recordOn", { n: num(w.record_players), date: fmtDate(w.record_date, true) }) : null],
+          [t("js.created"), fmtDate(w.creation_date)], [t("js.location"), w.location ? regionName(w.location) : null], [t("js.pvpType"), w.pvp_type], [t("js.transfer"), w.transfer_type],
+          [t("js.premium"), yesNo(w.premium_only)], ["BattlEye", w.battleye_protected ? (w.battleye_date ? t("js.since", { date: fmtDate(w.battleye_date) }) : t("js.yes")) : t("js.no")],
+          [t("js.worldType"), w.game_world_type], [t("js.questTitles"), (w.world_quest_titles || []).join(", ")]])),
         sourceLine(r)
       ];
     });
@@ -654,7 +691,7 @@
       if (world.toLowerCase() === "all") cols.push({ key: "world", label: t("js.world"), render: function (x) { return link("world/" + x.world, x.world); } });
       cols.push({ key: "level", label: t("js.level"), num: true });
       if (list.some(function (x) { return x.title; })) cols.push({ key: "title", label: t("js.title") });
-      if (category !== "experience" || true) cols.push({ key: "value", label: category === "experience" ? t("js.experience") : t("js.points"), num: true });
+      cols.push({ key: "value", label: category === "experience" ? t("js.experience") : t("js.points"), num: true });
       var total = pg.total_pages || 1;
       var pager = h("nav", { class: "pager", "aria-label": t("js.pages") },
         h("button", { type: "button", class: "btn btn-small", disabled: page <= 1 || null, onclick: function () { go(world, category, vocation, page - 1); } }, icon("arrow-left"), t("js.previous")),
@@ -723,16 +760,20 @@
     ctx.title(t("js.toolKills") + " – " + p.world);
     var controls = h("div", { class: "controls" }, worldSelect(p.world, function (w) { location.hash = route("killstatistics/" + w); }, ctx.signal));
     return ctx.load("killstatistics", [p.world], function (r) {
-      var k = r.data.killstatistics, total = k.total || {};
+      var k = r.data.killstatistics, total = k.total || {}, S = window.TFStats;
+      function most(key) {
+        return S.barList((k.entries || []).filter(function (x) { return x[key] > 0; }).sort(function (a, b) { return b[key] - a[key]; }).slice(0, 5).map(function (x) { return { label: x.race, value: x[key], text: num(x[key]) }; }), { ordered: true });
+      }
       return [h("h2", { class: "view-title", text: t("js.killsOn", { world: k.world }) }), viewSwitch(tracked() ? TFTracker.links.kills(k.world) : null), worldBar(k.world, "kills"), controls,
         h("p", { class: "muted", text: t("js.killsPeriod") }),
-        dl([[t("js.killedLastDay"), num(total.last_day_killed)], [t("js.playersKilledLastDay"), num(total.last_day_players_killed)],
+        statTiles([[t("js.killedLastDay"), num(total.last_day_killed)], [t("js.playersKilledLastDay"), num(total.last_day_players_killed)],
           [t("js.killedLastWeek"), num(total.last_week_killed)], [t("js.playersKilledLastWeek"), num(total.last_week_players_killed)]]),
-        table({ caption: t("js.toolKills"), sort: "last_day_killed", sortDir: -1, columns: [
+        (k.entries || []).length ? h("div", { class: "trk-grid2" }, h("div", null, h("h3", { text: t("js.mostKilledDay") }), most("last_day_killed")), h("div", null, h("h3", { text: t("js.deadliestDay") }), most("last_day_players_killed"))) : null,
+        section(t("trk.kill.allTitle"), table({ caption: t("js.toolKills"), sort: "last_day_killed", sortDir: -1, pageSize: phone() ? 20 : 100, filterPlaceholder: t("trk.kill.search"), columns: [
           { key: "race", label: t("js.creature") }, { key: "last_day_killed", label: t("js.killedDay"), num: true },
           { key: "last_day_players_killed", label: t("js.playersKilledDay"), num: true },
           { key: "last_week_killed", label: t("js.killedWeek"), num: true },
-          { key: "last_week_players_killed", label: t("js.playersKilledWeek"), num: true }], rows: k.entries || [] }),
+          { key: "last_week_players_killed", label: t("js.playersKilledWeek"), num: true }], rows: k.entries || [] })),
         sourceLine(r)];
     }, controls);
   };
