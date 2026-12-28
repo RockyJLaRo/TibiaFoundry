@@ -35,7 +35,7 @@
   if (!F || !TF) return;
   var lang = I18N.lang || "en", intl = I18N.intl || "en-US";
   var dateFormat = window.Intl ? new Intl.DateTimeFormat(intl, { day: "numeric", month: "long", year: "numeric" }) : null;
-  var dateTimeFormat = window.Intl ? new Intl.DateTimeFormat(intl, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
+  var dateTimeFormat = window.Intl ? new Intl.DateTimeFormat(intl, { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" }) : null;
   var PLAIN = /^\d+(?:\.\d+)?$/;
   var URL_DELAY = 1000;   // ms without typing before the address bar is updated
 

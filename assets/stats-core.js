@@ -1,4 +1,112 @@
 /*
+ * What the record of one character says (window.TFRecord): pure functions, tested in tests/unit/character-record.test.mjs. The
+ * character page, Compare, My Tibia and the home page all take their numbers from here, so a number means the same everywhere:
+ *   a day          a Tibia day, from one server save to the next, named by the date it begins on
+ *   last n days    the last n FULL days, up to the last server save; the running day is a value of its own ("today so far")
+ *   rank           the XP highscore list as it was read last, with the time of that reading
+ *   last seen      the later of the profile's last_seen and the end of the newest session (last_seen can lag behind)
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) { module.exports = factory(); return; }
+  root.TFRecord = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+  var DAY = 86400000;
+  function isNum(v) { return typeof v === "number" && isFinite(v); }
+  function minus(a, b) { return isNum(a) && isNum(b) ? a - b : null; }
+  function noon(day) { return Date.parse(day + "T12:00:00Z"); }
+  function shift(day, n) { return new Date(noon(day) + n * DAY).toISOString().slice(0, 10); }
+  function dayCount(from, to) { return Math.round((noon(to) - noon(from)) / DAY); }
+  /** The Tibia day that is running, by the time of the next server save. */
+  function tibiaDay(nextSave) { return new Date(nextSave - DAY).toISOString().slice(0, 10); }
+
+  /**
+   * XP, level and rank at each server save: {day: {xp, level, rank}}, the save that begins the day. xp: characters/{id}/xp; activity
+   * (characters/{id}/activity, may be null) gives the level of characters outside the highscores. A list that was not read within
+   * about three hours of the save says nothing about it.
+   */
+  function saves(xp, activity) {
+    var out = {};
+    function at(day) { return out[day] || (out[day] = { xp: null, level: null, rank: null }); }
+    ((xp && xp.daily) || []).forEach(function (d) {
+      if (d.tier && d.tier !== "exact") return;
+      if (isNum(d.start)) at(d.day).xp = d.start;
+      if (isNum(d.end)) at(shift(d.day, 1)).xp = d.end;
+    });
+    ((xp && xp.rank_history) || []).forEach(function (r) {
+      if (r.list != null && r.list !== "all") return;
+      var ms = Date.parse(r.snapshot || ""), near = !isNum(ms) || Math.abs(ms - Date.parse(r.day + "T08:30:00Z")) <= 3.5 * 3600000;
+      if (!near) return;
+      var s = at(r.day);
+      if (s.xp == null && isNum(r.value)) s.xp = r.value;
+      if (isNum(r.level)) s.level = r.level;
+      if (isNum(r.rank)) s.rank = r.rank;
+    });
+    ((activity && activity.days) || []).forEach(function (d) {
+      if (!isNum(d.level_end)) return;
+      var s = at(shift(d.day, 1));
+      if (s.level == null || (s.fromActivity && d.level_end > s.level)) { s.level = d.level_end; s.fromActivity = true; }
+    });
+    return out;
+  }
+  /** One value of every save that has it: {day: value}. */
+  function values(s, key) { var out = {}; Object.keys(s).forEach(function (d) { if (isNum(s[d][key])) out[d] = s[d][key]; }); return out; }
+
+  /** The save a period ends at: the one that began today, or the one before while the newest list is still on its way. */
+  function endOf(map, today) { return isNum(map[today]) ? today : isNum(map[shift(today, -1)]) ? shift(today, -1) : null; }
+  /**
+   * What one value ("xp" or "level") did in the last n full days: {start, end (the saves), last (the last full day), days (fewer than n
+   * when the record begins later), gain}; null when the last two saves are not recorded.
+   */
+  function lastDays(s, key, n, today) {
+    var map = values(s, key), end = endOf(map, today), start = end && shift(end, -n);
+    if (!end) return null;
+    while (start < end && !isNum(map[start])) start = shift(start, 1);
+    return start >= end ? null : { start: start, end: end, last: shift(end, -1), days: dayCount(start, end), gain: map[end] - map[start] };
+  }
+  /** The last n full days against the n before them: {recent, base, diff, pct, last}; null unless both are recorded from save to save. */
+  function against(s, key, n, today) {
+    var a = lastDays(s, key, n, today), before = a && values(s, key)[shift(a.start, -n)];
+    if (!a || a.days < n || !isNum(before)) return null;
+    var base = values(s, key)[a.start] - before;
+    return { recent: a.gain, base: base, diff: a.gain - base, pct: base > 0 ? Math.round((a.gain - base) / base * 1000) / 10 : null, last: a.last };
+  }
+
+  /**
+   * The newest reading: {xp, xpAt, level, rank, rankAt}. lists: "current" of characters/{id}/highscores, the lists as they were read
+   * last; without them the newest place that was written down with a value. A character that has left the list has no rank.
+   */
+  function current(xp, lists) {
+    var out = { xp: null, xpAt: null, level: null, rank: null, rankAt: null };
+    function newer(at, than) { return !than || Date.parse(at) > Date.parse(than); }
+    function take(value, seen, level, rank, ranked) {
+      if (isNum(value) && newer(seen, out.xpAt)) { out.xp = value; out.xpAt = seen; if (isNum(level)) out.level = level; }
+      if (!lists && isNum(rank) && newer(ranked, out.rankAt)) { out.rank = rank; out.rankAt = ranked; }
+    }
+    // A place is written down with a new value (at); the value can be confirmed later (last_confirmed) while the place has changed.
+    ((xp && xp.points) || []).forEach(function (p) { take(p.value, p.last_confirmed || p.at, p.level, p.rank, p.at); });
+    ((xp && xp.rank_history) || []).forEach(function (r) { if (r.list == null || r.list === "all") take(r.value, r.snapshot, r.level, r.rank, r.snapshot); });
+    (lists || []).forEach(function (l) {
+      if (l.category !== "experience") return;
+      if (isNum(l.value)) { out.xp = l.value; out.xpAt = l.as_of || out.xpAt; }
+      if (isNum(l.level)) out.level = l.level;
+      if (isNum(l.rank)) { out.rank = l.rank; out.rankAt = l.as_of || null; }
+    });
+    return out;
+  }
+  /** What was gained since the last server save, {xp, levels}: today so far. Each null when one end is unknown. */
+  function todaySoFar(s, now, today) { var a = s[today] || {}; return { xp: minus(now.xp, a.xp), levels: minus(now.level, a.level) }; }
+
+  /** When the character was seen last: the profile's own time or the end of its newest session, whichever is later. */
+  function lastSeen(profile, sessions) {
+    return (sessions || []).map(function (x) { return x.logout_after; }).concat([profile && profile.last_seen]).filter(function (x) { return isNum(Date.parse(x || "")); })
+      .sort(function (a, b) { return Date.parse(b) - Date.parse(a); })[0] || null;
+  }
+
+  return { shift: shift, dayCount: dayCount, tibiaDay: tibiaDay, saves: saves, values: values, lastDays: lastDays, against: against, current: current, todaySoFar: todaySoFar, lastSeen: lastSeen };
+});
+
+/*
  * What every page with Tibia statistics shares (window.TFStats): the tracker data source with its fallback, number and date
  * formats, tables, paging, the chart engine and the small parts of a statistics page (figures, change indicators, bar
  * lists, time ranges, "about these numbers"). Used by tracker.js (the recorded pages), home.js (the dashboard) and
@@ -9,6 +117,7 @@
  */
 (function () {
   "use strict";
+  if (typeof window === "undefined") return;   // the unit tests load the rules only
   var TF = window.TF;
   if (!TF) return;
   var t = TF.t, SITE = TF.site || {}, LOCALE = TF.intl || "en-US";
@@ -169,7 +278,9 @@
     if (!a && !b) return t("trk.unknown");
     if (!a) return t("trk.atOrBefore", { time: when(b) });
     if (!b) return t("trk.atOrAfter", { time: when(a) });
-    return t("trk.between", { from: when(a), to: when(b) });
+    // "Dec 26, 2026, 6:20 – 8:20 PM": what both ends share is written once.
+    var x = new Date(a), y = new Date(b), f = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" });
+    return f.formatRange && x <= y ? f.formatRange(x, y) : t("trk.between", { from: when(a), to: when(b) });
   }
 
   // ---------------------------------------------------------------- API
@@ -478,7 +589,7 @@
   function sourceLine(meta) {
     return h("p", { class: "source-line" }, t("trk.sourceLine") + " ",
       h("a", { href: "https://tibiadata.com/", target: "_blank", rel: "noopener noreferrer" }, "TibiaData", h("span", { class: "sr-only", text: " " + t("js.newTab") })),
-      meta && meta.generated_at ? " · " + t("trk.generated", { time: when(meta.generated_at) }) : "");
+      meta && meta.generated_at ? " · " + t("trk.loadedAt", { time: when(meta.generated_at) }) : "");   // when the answer was made, not how old the data in it is
   }
   function section(title, body, note) {
     return h("section", { class: "data-section" }, h("h2", { text: title }), note ? h("p", { class: "field-hint", text: note }) : null, body);
@@ -504,16 +615,22 @@
       h("span", { class: "badge " + (st === "current" ? "trk-badge-ok" : st === "recent" ? "trk-badge-muted" : "trk-badge-warn"), text: t("trk.fresh." + st) }));
   }
 
-  /** Table; columns: {label, get(row) -> node|text, num}. First column is a row header. Stacks into cards on phones. */
+  // On phones a table row is a card with one line per value, or, when a column names its place there (phone: ...), two or three short
+  // lines (is-lines): "main" (the start of the first line), "side" (its end), "sub" (a value of the second line), "label" (the same with the
+  // column's name in front), "full" (a line of its own) and "hide". A column without a place: the first is main, the others label.
+  function linesClass(cols) { return cols.some(function (c) { return c.phone; }) ? "data-table is-lines" : "data-table"; }
+  function linePlace(c, i, lines, v) { return lines ? "p-" + (c.phone || (i ? "label" : "main")) + (v == null || v === "" || v === "–" ? " p-none" : "") : ""; }
+  /** Table; columns: {label, get(row) -> node|text, num, phone}. First column is a row header. Stacks into cards or lines on phones. */
   function table(cols, rows, caption) {
+    var css = linesClass(cols), lines = css !== "data-table";
     var thead = h("thead", null, h("tr", null, cols.map(function (c) { return h("th", { scope: "col", class: c.num ? "num" : null, text: c.label }); })));
     var tbody = h("tbody", null, rows.length ? rows.map(function (r) {
       return h("tr", null, cols.map(function (c, i) {
         var v = c.get(r);
-        return h(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, class: c.num ? "num" : null, "data-label": c.label }, v == null || v === "" ? "–" : v);
+        return h(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, class: [c.num ? "num" : "", linePlace(c, i, lines, v)].filter(Boolean).join(" ") || null, "data-label": c.label }, v == null || v === "" ? "–" : v);
       }));
     }) : h("tr", null, h("td", { class: "empty-row", colspan: String(cols.length), text: t("js.empty") })));
-    return h("div", { class: "table-scroll" }, h("table", { class: "data-table" }, caption ? h("caption", { class: "sr-only", text: caption }) : null, thead, tbody));
+    return h("div", { class: "table-scroll" }, h("table", { class: css }, caption ? h("caption", { class: "sr-only", text: caption }) : null, thead, tbody));
   }
 
   // ---------------------------------------------------------------- sortable tables (the same look and behaviour as the data pages)
@@ -551,6 +668,7 @@
       if (opts.onChange) opts.onChange(c.key, d > 0 ? "asc" : "desc");
       var b = fresh.querySelector("th.sorted button"); if (b) b.focus();
     }
+    var css = linesClass(cols), lines = css !== "data-table";
     var firstDir = function (c) { return c.firstDir === "desc" ? -1 : 1; };
     var cls = function (c, extra) { return [c.num ? "num" : "", c.more ? "col-more" : "", extra || ""].filter(Boolean).join(" ") || null; };
     var thead = h("thead", null, h("tr", null, cols.map(function (c) {
@@ -564,7 +682,7 @@
     var trs = list.map(function (r) {
       return h("tr", null, cols.map(function (c, i) {
         var v = c.get(r);
-        return h(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, class: cls(c), "data-label": c.label }, v == null || v === "" ? "–" : v);
+        return h(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, class: cls(c, linePlace(c, i, lines, v)), "data-label": c.label }, v == null || v === "" ? "–" : v);
       }));
     });
     var none = h("tr", null, h("td", { class: "empty-row", colspan: String(cols.length), text: opts.empty || t("js.empty") }));
@@ -574,8 +692,8 @@
       sortable.map(function (c, i) { return h("option", { value: String(i), selected: c.key === key ? true : null, text: c.label }); }));
     var dirBtn = h("button", { type: "button", class: "btn btn-small", disabled: active ? null : true, onclick: function () { if (active) change(active, -dir); } },
       sortIcon(active ? dir : 0), h("span", { text: t(dir > 0 ? "js.ascending" : "js.descending") }));
-    // On a phone every row is a card: a long page of a list opens with its first 15 there.
-    var firstN = Math.min(opts.first || Infinity, phone() ? 15 : Infinity);
+    // On a phone a long page of a list opens with its first 20 rows (15 when every row is a card of several lines).
+    var firstN = Math.min(opts.first || Infinity, phone() ? (lines ? 20 : 15) : Infinity);
     var hasMore = cols.some(function (c) { return c.more; }), long = list.length > firstN + (opts.first ? 0 : 10);
     var find = opts.find ? h("input", { class: "input", type: "search", placeholder: opts.find, "aria-label": opts.find, value: st.q, maxlength: "40", autocomplete: "off", oninput: function () { st.q = find.value; show(true); } }) : null;
     var colBtn = hasMore ? h("button", { type: "button", class: "btn btn-small", onclick: function () { st.more = !st.more; show(); } }) : null;
@@ -596,7 +714,7 @@
     var box = h("div", { class: "trk-sorted" },
       find || colBtn ? h("div", { class: "table-extras" }, find, colBtn) : null,
       sortable.length ? h("div", { class: "table-sortbar" }, h("label", null, h("span", { class: "field-label", text: t("js.sortByLabel") }), sel), dirBtn) : null,
-      h("div", { class: "table-scroll" }, h("table", { class: "data-table" }, caption ? h("caption", { class: "sr-only", text: caption + (active ? " – " + t(dir > 0 ? "js.sortedAsc" : "js.sortedDesc", { column: active.label }) : "") }) : null, thead, tbody)),
+      h("div", { class: "table-scroll" }, h("table", { class: css }, caption ? h("caption", { class: "sr-only", text: caption + (active ? " – " + t(dir > 0 ? "js.sortedAsc" : "js.sortedDesc", { column: active.label }) : "") }) : null, thead, tbody)),
       rowBtn ? h("p", { class: "table-more" }, rowBtn) : null);
     show();
     return box;
@@ -634,6 +752,9 @@
     var from = total ? (page - 1) * size + 1 : 0, to = Math.min(total, (page - 1) * size + shown);
     return h("p", { class: "trk-count", role: "status" }, t("trk.showingOf", { from: num(from), to: num(to), total: num(total) }), extra ? " · " + extra : "");
   }
+
+  /** The Tibia day that is running ("2026-12-27"): a day begins at the server save. */
+  function tibiaToday() { return window.TFRecord.tibiaDay(window.TFFormulas.FORMULAS.nextServerSave({ now: Date.now() }).at); }
 
   // ---------------------------------------------------------------- charts
   // One chart engine for every tracker chart (2026-12-02). The SVG is drawn at the width it is shown at (redrawn when that
@@ -703,10 +824,11 @@
     return { lo: a, hi: b, ticks: ticks };
   }
   function textW(s) { return String(s).length * 6.4 + 2; }
-  function chartFrame(kind, points, opts) {
+  /** The box of a chart, drawn again when its width changes. draw(width, box, tip) gives the SVG; compare.js draws its own in it. */
+  function chartFrame(draw) {
     var box = h("div", { class: "trk-chart-box" });
     var tip = h("div", { class: "trk-tip", hidden: true });
-    var current = drawChart(kind, points, opts, 640, box, tip);
+    var current = draw(640, box, tip);
     box.appendChild(current);
     box.appendChild(tip);
     if (window.ResizeObserver) {
@@ -715,15 +837,22 @@
         var w = Math.round(entries[0].contentRect.width);
         if (w < 120 || Math.abs(w - lastW) < 4) return;
         lastW = w;
-        var next = drawChart(kind, points, opts, w, box, tip);
+        var next = draw(w, box, tip);
         box.replaceChild(next, current);
         current = next;
       }).observe(box);
     }
     return box;
   }
-  function barChart(points, opts) { return chartFrame("bar", points, opts); }
-  function lineChart(points, opts) { return chartFrame("line", points, opts); }
+  function barChart(points, opts) { return chartFrame(function (w, box, tip) { return drawChart("bar", points, opts, w, box, tip); }); }
+  function lineChart(points, opts) { return chartFrame(function (w, box, tip) { return drawChart("line", points, opts, w, box, tip); }); }
+  /** The hatching of a stretch without data, for the defs of a chart. */
+  function gapPattern(id) {
+    var pat = svgEl("pattern", { id: id, width: "8", height: "8", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+    pat.appendChild(svgEl("rect", { width: "8", height: "8", class: "trk-gap-bg" }));
+    pat.appendChild(svgEl("line", { x1: "0", y1: "0", x2: "0", y2: "8", class: "trk-gap-line" }));
+    return pat;
+  }
 
   function drawChart(kind, points, opts, W, box, tip) {
     var tm = kind === "line" && opts.time ? opts.time : null, tStep = 0, tGap = 0;
@@ -744,7 +873,7 @@
     var sc = niceScale(lo, hi, W < 520 ? 3 : 4, integers);
     if (!isBar && vals.length && Math.min.apply(null, vals) >= 0 && sc.lo < 0) { sc = niceScale(0, hi, W < 520 ? 3 : 4, integers); }
     var labels = sc.ticks.map(function (v) { return opts.tick(v); });
-    var P = { l: Math.max(34, Math.max.apply(null, labels.map(textW)) + 12), r: 14, t: 14, b: 30 };
+    var P = { l: Math.max(34, Math.max.apply(null, labels.map(textW)) + 12), r: 14, t: 20, b: 30 };
     var PW = W - P.l - P.r, PH = H - P.t - P.b, slot = PW / n, inv = !!opts.invert;
     var y = function (v) { var f = (v - sc.lo) / ((sc.hi - sc.lo) || 1); return P.t + PH * (inv ? f : 1 - f); };
     // time mode: the axis runs from half a step before the first reading to half a step after the last
@@ -754,13 +883,10 @@
     var cx = tm ? function (i) { return xt(points[i].ms); } : function (i) { return P.l + (i + 0.5) * slot; };
     var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, class: "trk-chart trk-chart-" + kind, role: "img", "aria-label": opts.label, tabindex: "0" });
     var defs = svgEl("defs");
-    var pat = svgEl("pattern", { id: id + "-h", width: "8", height: "8", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
-    pat.appendChild(svgEl("rect", { width: "8", height: "8", class: "trk-gap-bg" }));
-    pat.appendChild(svgEl("line", { x1: "0", y1: "0", x2: "0", y2: "8", class: "trk-gap-line" }));
     var grad = svgEl("linearGradient", { id: id + "-g", x1: "0", y1: "0", x2: "0", y2: "1" });
     grad.appendChild(svgEl("stop", { offset: "0%", class: "trk-area-top" }));
     grad.appendChild(svgEl("stop", { offset: "100%", class: "trk-area-bottom" }));
-    defs.appendChild(pat); defs.appendChild(grad); svg.appendChild(defs);
+    defs.appendChild(gapPattern(id + "-h")); defs.appendChild(grad); svg.appendChild(defs);
     // Grid and value axis.
     sc.ticks.forEach(function (v, i) {
       svg.appendChild(svgEl("line", { x1: P.l, x2: W - P.r, y1: y(v), y2: y(v), class: v === 0 && isBar ? "trk-axis" : "trk-grid" }));
@@ -840,6 +966,19 @@
         var lastPt = i === points.length - 1 || points.slice(i + 1).every(function (q) { return q.value == null; });
         if (!many || lastPt || lone[i]) svg.appendChild(svgEl("circle", { cx: cx(i), cy: y(p.value), r: lastPt ? 4.5 : 3, class: lastPt ? "trk-dot trk-dot-last" : "trk-dot" }));
       });
+    }
+    // The highest value (the best rank) carries its number, so a chart says something before anyone points at it.
+    var peak = -1, flat = true;
+    points.forEach(function (p, i) {
+      if (isBar ? p.gap || !(p.value > 0) : p.value == null) return;
+      if (peak >= 0 && p.value !== points[peak].value) flat = false;
+      if (peak < 0 || (inv ? p.value < points[peak].value : p.value > points[peak].value)) peak = i;
+    });
+    if (known.length >= 5 && !flat) {
+      var pk = points[peak], word = fmt(pk.value), hw = textW(word) / 2, px = cx(peak);
+      var side = px - hw < P.l ? "start" : px + hw > W - 2 ? "end" : "middle";
+      var pt = svgEl("text", { x: side === "start" ? P.l + 2 : side === "end" ? W - 2 : px, y: Math.max(11, y(Math.max(pk.value, isBar && pk.value2 || pk.value)) - (pk.mark ? 14 : 8)), class: "trk-peak", "text-anchor": side });
+      pt.textContent = word; svg.appendChild(pt);
     }
     // Time axis: round times. Slot axis: as many labels as fit.
     if (tm) timeTicks(t0, t1, PW, tm.utc).forEach(function (k) {
@@ -924,7 +1063,7 @@
   // ---------------------------------------------------------------- shared small parts
   function catName(c) { var k = "js.hs." + c, v = t(k); return v === k ? c : v; }   // the highscore category names of the Tibia data pages
   function sourceName(s) {
-    if (s === "online" || s === "guild_member" || s === "tibiadata_profile") return t("trk.source." + s);
+    if (s === "online" || s === "guild_member" || s === "tibiadata_profile" || s === "name_list") return t("trk.source." + s);
     var m = /^highscores:(\w+)$/.exec(s || "");
     return m ? t("trk.source.highscores", { category: catName(m[1]) }) : String(s || "–");
   }
@@ -935,9 +1074,36 @@
       return h("div", { class: "trk-tile" }, h("dt", { text: x[0] }), h("dd", null, x[1] == null || x[1] === "" ? "–" : x[1]), x[2] ? h("p", { class: "trk-tile-note" }, x[2]) : null);
     }));
   }
+  /** The game picture of a creature (pictures.js), and a label with it in front. size: "" (lists), "lg" or "xl". */
+  function creaturePic(name, size) { return window.TFPictures ? window.TFPictures.creature(name, size) : null; }
+  function withPic(pic, label) { return pic ? h("span", { class: "with-pic" }, pic, label) : label; }
+  /** Words TibiaData gives in English only ("regular", "Premium Account", "since release") in the page's language; anything else as it is. */
+  function apiValue(v) {
+    if (v == null || v === "") return "–";
+    var k = "js.api." + String(v).toLowerCase().replace(/[^a-z0-9]+/g, "_"), x = t(k);
+    return x === k ? String(v) : x;
+  }
+  /** What is left of an auction ("3 days", "5 hours") in the page's language. */
+  function timeLeft(s) {
+    var m = /^(\d+)\s+(day|hour|minute)s?$/.exec(String(s || "").trim());
+    try { return m ? new Intl.NumberFormat(LOCALE, { style: "unit", unit: m[2], unitDisplay: "long" }).format(+m[1]) : apiValue(s); } catch (e) { return apiValue(s); }
+  }
+  /** A vocation with the weapon that stands for it. */
+  function vocation(name) { return name === "None" ? t("js.noVocation") : name ? withPic(window.TFPictures ? window.TFPictures.vocation(name) : null, name) : "–"; }
+  /** The plural form of a count in the page's language: keys like "trk.assistsN.one". */
+  function plural(n) { return window.Intl && Intl.PluralRules ? new Intl.PluralRules(LOCALE).select(n) : n === 1 ? "one" : "other"; }
   function compact(v) { return new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFractionDigits: 1 }).format(v); }
   function whenDay(iso) { var d = new Date(iso); return iso && !isNaN(d) ? new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium" }).format(d) : "–"; }
-  function whenShort(iso) { var d = new Date(iso); return isNaN(d) ? "–" : new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(d); }
+  function whenShort(iso) { var d = new Date(iso); return isNaN(d) ? "–" : new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d); }
+  function clock(iso) { var d = new Date(iso); return isNaN(d) ? "–" : new Intl.DateTimeFormat(LOCALE, { hour: "numeric", minute: "2-digit" }).format(d); }
+  /** A moment known to lie between two checks: the middle of a window of at most 20 minutes ("Dec 26, 6:20 PM"), else both ends. sameDay: the
+   *  moment before it in the same line; only the clock time is shown when both fall on one day. */
+  function aboutTime(a, b, sameDay) {
+    var x = Date.parse(a || ""), y = Date.parse(b || "");
+    if (!isFinite(x) || !isFinite(y) || y - x > 20 * 60000) return windowText(a, b);
+    var mid = new Date((x + y) / 2);
+    return sameDay && new Date(sameDay).toDateString() === mid.toDateString() ? clock(mid) : whenShort(mid);
+  }
   function one(v) { return v == null ? "–" : new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 }).format(v); }
   function dateText(s) {
     if (!s) return "–";
@@ -964,13 +1130,13 @@
   /** A signed percentage of a value given in percent (12.3 -> "+12.3%"). */
   function pctText(v) { return v == null ? "–" : signedPct.format(v / 100); }
   /**
-   * A ranking as bars: [{label (text or link), value, text, note?, thin?}], longest first, each with its value as text.
+   * A ranking as bars: [{label (text or link), value, text, note?, thin?, pic?}], longest first, each with its value as text.
    * opts: {max?, ordered? (numbers in front)}.
    */
   function barList(items, opts) {
     var max = (opts && opts.max) || items.reduce(function (m, x) { return Math.max(m, x.value || 0); }, 0) || 1;
     return h("ol", { class: "trk-bars" + (opts && opts.ordered ? " trk-bars-ranked" : opts && opts.stacked ? " trk-bars-stacked" : "") }, items.map(function (x) {
-      return h("li", null, h("span", { class: "trk-bar-name" }, x.label, x.note ? h("span", { class: "trk-bar-note", text: x.note }) : null),
+      return h("li", { class: x.pic ? "has-pic" : null }, x.pic, h("span", { class: "trk-bar-name" }, x.label, x.note ? h("span", { class: "trk-bar-note", text: x.note }) : null),
         h("span", { class: "trk-bar-track", "aria-hidden": "true" }, h("span", { class: "trk-bar-fill" + (x.thin ? " trk-bar-thin" : ""), style: "width:" + Math.max(1, Math.round(100 * (x.value || 0) / max)) + "%" })),
         h("span", { class: "trk-bar-value" }, x.text));
     }));
@@ -999,14 +1165,14 @@
   }
 
   window.TFStats = {
-    LOCALE: LOCALE, about: about, add: add, api: api, ApiError: ApiError, apiParam: apiParam, available: available, badge: badge, barChart: barChart,
-    barList: barList, calDate: calDate, catName: catName, change: change, charLink: charLink, chartBlock: chartBlock, clear: clear, compact: compact,
-    countLine: countLine, dateText: dateText, day: day, dayLong: dayLong, daysBetween: daysBetween, duration: duration, empty: empty, enc: enc,
-    errorBox: errorBox, freshness: freshness, freshText: freshText, h: h, hours: hours, icon: icon, isStatic: isStatic, legendItem: legendItem,
-    lineChart: lineChart, liveHref: liveHref, liveWorld: liveWorld, loading: loading, net: net, normName: normName, num: num, one: one, page: page,
-    pageHref: pageHref, pager: pager, params: params, paths: paths, pct: pct, pctText: pctText, periodLabel: periodLabel, rangeNav: rangeNav,
-    rememberedWorld: rememberedWorld, rememberWorld: rememberWorld, root: root, section: section, signed: signed, sortTable: sortTable,
-    sourceLine: sourceLine, sourceName: sourceName, spanLabel: spanLabel, svgEl: svgEl, table: table, tag: tag, tiles: tiles, valueBar: valueBar, viewSwitch: viewSwitch,
-    weekdayNames: weekdayNames, when: when, whenDay: whenDay, whenShort: whenShort, windowText: windowText, worldBar: worldBar, worldLink: worldLink
+    LOCALE: LOCALE, about: about, aboutTime: aboutTime, clock: clock, phone: phone, add: add, api: api, apiValue: apiValue, ApiError: ApiError, apiParam: apiParam, available: available, badge: badge, barChart: barChart,
+    barList: barList, calDate: calDate, catName: catName, change: change, charLink: charLink, chartBlock: chartBlock, chartFrame: chartFrame, clear: clear, compact: compact,
+    countLine: countLine, creaturePic: creaturePic, dateText: dateText, day: day, dayLong: dayLong, daysBetween: daysBetween, duration: duration, empty: empty, enc: enc,
+    errorBox: errorBox, freshness: freshness, freshText: freshText, gapPattern: gapPattern, h: h, hours: hours, icon: icon, isStatic: isStatic, legendItem: legendItem,
+    lineChart: lineChart, liveHref: liveHref, liveWorld: liveWorld, loading: loading, net: net, niceScale: niceScale, normName: normName, num: num, one: one, page: page,
+    pageHref: pageHref, pager: pager, params: params, paths: paths, pct: pct, pctText: pctText, periodLabel: periodLabel, plural: plural, rangeNav: rangeNav,
+    tibiaToday: tibiaToday, rememberedWorld: rememberedWorld, rememberWorld: rememberWorld, root: root, section: section, signed: signed, sortTable: sortTable,
+    sourceLine: sourceLine, sourceName: sourceName, spanLabel: spanLabel, svgEl: svgEl, table: table, tag: tag, textW: textW, tiles: tiles, timeLeft: timeLeft, valueBar: valueBar, viewSwitch: viewSwitch,
+    vocation: vocation, weekdayNames: weekdayNames, when: when, whenDay: whenDay, whenShort: whenShort, windowText: windowText, withPic: withPic, worldBar: worldBar, worldLink: worldLink
   };
 })();

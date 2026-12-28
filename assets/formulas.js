@@ -4,8 +4,8 @@
  * - parseNumber: reads a number the way the page language writes it (grouping and decimal separator per language,
  *   shorthand k = 10^3, kk = 10^6, kkk = 10^9); anything it cannot read is an error code, never a guess.
  * - parseDuration: h:mm / hh:mm into minutes.
- * - formatNumber: writes a number the way parseNumber reads it in that language (the site's grouping, not the browser's
- *   Intl rules: Intl groups Spanish with "." and leaves out grouping below 10 000 in pl/es); pl/es use no-break spaces.
+ * - formatNumber: writes a number the way parseNumber reads it in that language, grouped as Intl does it on the other pages:
+ *   es with ".", pl with no-break spaces, both without a separator below 10 000.
  * - FORMULAS: id -> pure function (input object -> result object), one per entry of formulas.json.
  *
  * Works in the browser (window.TFFormulas) and in Node for the unit tests (module.exports).
@@ -16,16 +16,19 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  // Group separator per language (same values as GROUP in build_site.py). Intl formats pl and es with no-break
-  // spaces, so a space group accepts a regular space, U+00A0 and U+202F.
-  var GROUP = { "en": ",", "pt-BR": ".", "de": ".", "pl": " ", "es": " " };
+  // Group separator per language, as the browser's Intl writes numbers on every other page (same values as GROUP in build_site.py).
+  // Intl formats pl with no-break spaces, so a space group accepts a regular space, U+00A0 and U+202F.
+  var GROUP = { "en": ",", "pt-BR": ".", "de": ".", "pl": " ", "es": "." };
+  var UNGROUPED = { "pl": 4, "es": 4 };   // numbers of up to four digits are written without a separator
   var GROUP_CLASS = { ",": ",", ".": "\\.", " ": "[ \u00a0\u202f]" };
+  // Spanish is written both ways: "1.500.000" (common, and what this site shows) and "1 500 000" (the standard).
+  var READ_GROUP = { "es": "[. \u00a0\u202f]" };
   var MULTIPLIER = { k: 1e3, kk: 1e6, kkk: 1e9 };
   var patterns = {};
 
   function pattern(lang) {
     if (!patterns[lang]) {
-      var g = GROUP_CLASS[GROUP[lang]];
+      var g = READ_GROUP[lang] || GROUP_CLASS[GROUP[lang]];
       var d = lang === "en" ? "\\." : ",";
       patterns[lang] = new RegExp("^(\\d{1,3}(?:" + g + "\\d{3})+|\\d+)(?:" + d + "(\\d+))?(k{1,3})?$");
     }
@@ -57,7 +60,7 @@
     var plain = Math.abs(value).toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 });
     var parts = plain.split(".");
     var whole = parts[0];
-    if (!(group === "\u00a0" && whole.length <= 4)) whole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+    if (!(whole.length <= (UNGROUPED[lang] || 0))) whole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, group);
     return (value < 0 ? "-" : "") + whole + (parts[1] ? (lang === "en" ? "." : ",") + parts[1] : "");
   }
 

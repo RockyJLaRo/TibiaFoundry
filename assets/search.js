@@ -1,37 +1,44 @@
 /*
- * Global Tibia search (the header of every page, after tibiadata.js). The types and their data routes come from
- * registry.json "search" (TF_SITE.search):
+ * Global Tibia search (the header of every page, after tibiadata.js). The types come from registry.json "search"
+ * (TF_SITE.search); the first one, "all", looks everywhere at once and shows what it finds grouped by kind:
  *
- * * character and guild need the exact name (TibiaData has no name search); the view shows "not found" otherwise;
- * * world, creature and spell suggest from their full lists (TFData.get(list), loaded on the first focus after the type
- *   is chosen and cached by tibiadata.js); house suggests worlds and opens the houses page with its world and town pickers;
- * * matching ignores case and accents (NFD without combining marks): names starting with the text first, then names
- *   containing it, at most 8; spells match their formula ("exura") too;
+ * * worlds from TibiaData's list; creatures, bosses, items, spells and houses from assets/search.json (build_site.py
+ *   search_index), loaded once when the field is first used; the pages of this site from the menu drawer, by their label there and
+ *   the other names in data-find (the English label, registry.json "find");
+ * * characters and guilds by the beginning of their name from the tracker API (TF_SITE.find.api), from 3 letters, when typing
+ *   pauses; without the tracker their exact names still work;
+ * * matching ignores case and accents and takes singular and plural as the same word ("demon" is "Demons"): the exact name
+ *   first, then names that start with the text, then a word that starts with it, then names containing it; shorter names first;
+ * * Enter: decide() below is the one rule. When several things could be meant, the list stays open with its first entry marked.
+ *   With one type chosen, a text without a match opens the type's list, filtered by the text, where near names are offered;
+ * * items are only the loot Tibia.com names, so a text that is no item here can be looked up on TibiaWiki (the last entry);
+ * * the static library pages (library-page.js) load this file when their field is first used;
  * * the field is an ARIA combobox with a listbox popup (APG pattern, list autocomplete without automatic selection):
- *   arrow keys move the active option (aria-activedescendant), Enter opens it, Escape closes the popup, then clears;
- * * recent searches: localStorage "tf-recent-searches", a JSON array of {type, q} (plus id, the race or spell id, for
- *   creatures and spells), newest first, deduplicated, at most 8; shown when the field is empty and focused, with a
- *   "Clear Recent Searches" button. Every storage access is guarded: with storage blocked they last for the page only.
+ *   arrow keys move the active option (aria-activedescendant), Enter opens it, Escape closes the popup, then clears; after an
+ *   Enter that was not clear the first option is active, so a second Enter opens it;
+ * * recent searches: localStorage "tf-recent-searches", a JSON array of {type, q} (plus id for creatures, spells and houses),
+ *   newest first, each once, at most 6; shown when the field is empty and focused, with a "Clear Recent Searches" button.
+ *   Every storage access is guarded: with storage blocked they last for the page only.
  *
  * Without JavaScript the form is a plain GET to tibia/?character=<name> (the type picker is hidden, it has no name).
- * window.TFSearch.routeFor(type, item) -> a hash route ("#/creature/demon"; "" when nothing can be opened), for the
- * header, the home page and community shortcuts. Works in Node for the unit tests (module.exports = create).
+ * window.TFSearch is also used by the data views: index(), search(), near(), suggest() and hrefFor(type, item).
+ * Works in Node for the unit tests (module.exports = create).
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) { module.exports = factory; return; }
   var site = root.TF_SITE || {};
-  var api = factory({ search: site.search, defaultWorld: site.defaultWorld, defaultTown: site.defaultTown,
-    storage: function () { return root.localStorage; } });
+  var api = factory({ search: site.search, defaultWorld: site.defaultWorld, defaultTown: site.defaultTown, find: site.find, paths: site.paths,
+    storage: function () { return root.localStorage; }, fetch: root.fetch ? root.fetch.bind(root) : null, location: root.location });
   root.TFSearch = api;
   api.mount(root);
 })(typeof self !== "undefined" ? self : this, function create(env) {
   "use strict";
-  var KEY = "tf-recent-searches", WORLD_KEY = "tf-world", MAX = 8;
-  var entries = env.search || [];
+  var KEY = "tf-recent-searches", WORLD_KEY = "tf-world", MAX = 8, MAX_RECENT = 6, PER_GROUP = 4, ALL = "all";
+  var entries = env.search || [], find = env.find || {}, sitePaths = env.paths || {};
   // A null-prototype map: a type read from storage ("constructor", "__proto__", "toString") is never a search type.
   var byType = Object.create(null);
   entries.forEach(function (e) { if (e && typeof e.type === "string") byType[e.type] = e; });
-  function known(type) { return typeof type === "string" && Object.prototype.hasOwnProperty.call(byType, type); }
+  function known(type) { return typeof type === "string" && type !== ALL && Object.prototype.hasOwnProperty.call(byType, type); }
   var defaultWorld = env.defaultWorld || "Antica", defaultTown = env.defaultTown || "Thais";
 
   // ------------------------------------------------------------------ storage (every access guarded: it may be blocked)
@@ -44,72 +51,230 @@
   }
 
   // ------------------------------------------------------------------ matching
-  var MARKS = /[̀-ͯ]/g;
+  var MARKS = /[\u0300-\u036f]/g;
   function clean(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
   function normalize(s) {
     var x = clean(s);
     if (x.normalize) x = x.normalize("NFD").replace(MARKS, "");
     return x.toLowerCase();
   }
+  /** For comparing: also without the signs people leave out ("ferumbras hat", "sunset homes flat 24", "loot aufteilung"); the Polish l is an l. */
+  function plain(s) { return normalize(s).replace(/\u0142/g, "l").replace(/['\u2019]/g, "").replace(/[,:;()\-\u2013]+/g, " ").replace(/\s+/g, " ").trim() || normalize(s); }
+  var IRREGULAR = [["men", "man"], ["wolves", "wolf"], ["mice", "mouse"], ["thieves", "thief"], ["elves", "elf"], ["dwarves", "dwarf"], ["geese", "goose"], ["feet", "foot"],
+    ["teeth", "tooth"], ["cyclopes", "cyclops"], ["ies", "y"], ["ves", "f"], ["ves", "fe"],
+    ["sses", "ss"], ["xes", "x"], ["zes", "z"], ["ches", "ch"], ["shes", "sh"], ["oes", "o"], ["s", ""], ["ae", "a"], ["i", "us"]];
+  /** A name and what it can be in the singular: its last word, and in "monks of the order" the word before "of". */
+  function forms(name) {
+    var out = [name], m = /^(.+?)( of .+)$/.exec(name);
+    [[name, ""], m ? [m[1], m[2]] : null].forEach(function (p) {
+      if (p) IRREGULAR.forEach(function (r) {
+        if (p[0].length > r[0].length + 1 && p[0].slice(-r[0].length) === r[0]) out.push(p[0].slice(0, -r[0].length) + r[1] + p[1]);
+      });
+    });
+    return out;
+  }
   var keyCache = typeof WeakMap === "function" ? new WeakMap() : null;
   function keysOf(item) {
     var k = keyCache && keyCache.get(item);
     if (!k) {
-      k = [item.name, item.words].filter(function (x) { return typeof x === "string" && x; }).map(normalize);
+      k = [item.name, item.words, item.alt].concat(item.find || []).filter(function (x) { return typeof x === "string" && x; }).map(plain);
+      k.exact = Object.create(null);
+      k.forEach(function (x) { forms(x).forEach(function (f) { k.exact[f] = true; }); });
       if (keyCache) keyCache.set(item, k);
     }
     return k;
   }
-  /** Items whose name (or spell formula) starts with the text, then those containing it; at most max (8). */
-  function filter(items, query, max) {
-    var q = normalize(query);
-    if (!q) return [];
-    var starts = [], contains = [];
-    (items || []).forEach(function (item) {
-      var k = keysOf(item);
-      if (k.some(function (x) { return x.indexOf(q) === 0; })) starts.push(item);
-      else if (k.some(function (x) { return x.indexOf(q) !== -1; })) contains.push(item);
+  /**
+   * How well a name fits: [0 the name itself (singular or plural), 1 starts with the text, 2 a word starts with it, or every word of the
+   * text starts one ("flat 24 sunset"), 3 contains it; length], or null.
+   */
+  function rank(item, q, qForms) {
+    var keys = keysOf(item), best = null, words = q.indexOf(" ") > 0 ? q.split(" ") : null;
+    if (qForms.some(function (f) { return keys.exact[f]; })) return [0, keys[0].length];
+    keys.forEach(function (k) {
+      var i = k.indexOf(q), all = " " + k;
+      if (i < 0 && !(words && words.every(function (w) { return all.indexOf(" " + w) >= 0; }))) return;
+      var r = i < 0 ? 2 : i === 0 ? 1 : /[^a-z0-9]/.test(k.charAt(i - 1)) || k.indexOf(" " + q) >= 0 ? 2 : 3;
+      if (!best || r < best[0]) best = [r, k.length];
     });
-    return starts.concat(contains).slice(0, max || MAX);
+    return best;
   }
-  /** The item whose name (or formula) is exactly the text, ignoring case and accents. */
+  /** The matching items with their rank, best first; ordered: the list has an order of its own (levels), only an exact name goes first. */
+  function ranked(items, query, ordered) {
+    var q = plain(query);
+    if (!q) return [];
+    var qForms = forms(q), out = [];
+    (items || []).forEach(function (item, i) {
+      var r = rank(item, q, qForms);
+      if (r) out.push({ item: item, rank: r[0], length: r[1], i: i });
+    });
+    return out.sort(function (a, b) {
+      if (ordered) return (a.rank === 0 ? 0 : 1) - (b.rank === 0 ? 0 : 1) || a.i - b.i;
+      return a.rank - b.rank || (a.item.kills ? 1 : 0) - (b.item.kills ? 1 : 0) || a.length - b.length || (a.item.name < b.item.name ? -1 : a.item.name > b.item.name ? 1 : a.i - b.i);
+    });
+  }
+  /** The best matches of a list, at most max (8). */
+  function filter(items, query, max) { return ranked(items, query).slice(0, max || MAX).map(function (x) { return x.item; }); }
+  /** The item with exactly this name (or formula), ignoring case, accents and singular or plural. */
   function resolve(items, text) {
-    var q = normalize(text);
-    if (!q) return null;
-    for (var i = 0; i < (items || []).length; i++) if (keysOf(items[i]).indexOf(q) !== -1) return items[i];
-    return null;
+    var first = ranked(items, text)[0];
+    return first && first.rank === 0 ? first.item : null;
   }
-  function str(v) { return typeof v === "string" && v !== ""; }
-  /** The suggestion items of a TibiaData list: {name} for worlds, {name, race} for creatures, {name, id, words} for spells. */
-  function itemsFrom(list, data) {
-    data = data || {};
-    if (list === "worlds") {
-      var w = data.worlds || {};
-      return (w.regular_worlds || []).concat(w.tournament_worlds || []).filter(function (x) { return x && str(x.name); })
-        .map(function (x) { return { name: x.name }; });
+  // Which kind is meant when names fit equally well: "demon" is the creature, not the character of that name. Guilds and characters
+  // come last: anybody can have any name, and their answers arrive after the rest, below what is already on screen.
+  var KINDS = ["world", "creature", "boss", "spell", "item", "page", "house", "guild", "character"];
+  function person(type) { return type === "guild" || type === "character"; }
+  /**
+   * One search over lists of every kind: [{type, items, total, rank}], the group with the best match first, guilds and characters after
+   * all others. lists: {type: [items]}; the items of characters and guilds come sorted by the API.
+   */
+  function groups(lists, query, max) {
+    return KINDS.map(function (type) {
+      var hits = ranked(lists[type], query, person(type));
+      // total: what the type's list page can show (creatures known only from the kill statistics are not in it)
+      var listed = hits.filter(function (x) { return !x.item.kills; }).length;
+      return hits.length ? { type: type, items: hits.slice(0, max || PER_GROUP).map(function (x) { return x.item; }), total: Math.max(listed, (lists[type] && lists[type].total) || 0), rank: hits[0].rank } : null;
+    }).filter(Boolean).sort(function (a, b) { return (person(a.type) ? 1 : 0) - (person(b.type) ? 1 : 0) || a.rank - b.rank || (a.items[0].kills ? 1 : 0) - (b.items[0].kills ? 1 : 0) || KINDS.indexOf(a.type) - KINDS.indexOf(b.type); });
+  }
+  /** The best match with exactly this name among the kinds that pass, or null. */
+  function named(lists, text, pass) {
+    var g = groups(lists, text, 1).filter(function (x) { return x.rank === 0 && pass(x.type); })[0];
+    return g ? { type: g.type, item: g.items[0] } : null;
+  }
+  function thing(type) { return !person(type); }
+  /**
+   * What Enter opens for a text typed into the search over everything: {type, item}, or null when that is not clear and the list of
+   * finds stays open. One rule for all pages (examples: tests/unit/search.test.mjs):
+   *
+   * 1. a thing of the game or a page of this site with exactly this name, in the singular or plural ("demon", "antica", "houses"); an
+   *    item only if no guild has that name too ("red rose");
+   * 2. a guild or character with exactly this name, if no thing begins with the text ("herox");
+   * 3. the only thing that begins with the text, or else has a word that does ("ferum", "stamina"). Of several, the one whose name
+   *    begins all the others ("dragon l": Dragon Lord, Dragon Lord Hatchling). Not when the text is a guild's or character's name but
+   *    for a letter or two ("red ros" is the item red rose or the guild Red Rose). Houses, named with everyday words, count only when
+   *    nothing else fits as well ("loot" is the Loot Splitter, not Loot Lane 1);
+   * 4. the only guild or character that begins with the text, if no more than those two letters are missing;
+   * 5. nothing fits and no name is just one letter off: the character of this name, whom the tracker may not know yet.
+   *
+   * So a text never opens a stranger whose name only happens to begin with it ("loot": not Looting Brothers).
+   */
+  function decide(lists, text) {
+    var q = plain(text), hits = [], people = [];
+    if (!q) return null;
+    var exact = named(lists, text, thing);
+    if (exact) return exact.type === "item" && named(lists, text, function (type) { return type === "guild"; }) ? null : exact;
+    KINDS.forEach(function (type) {
+      ranked(lists[type], text, person(type)).forEach(function (x) { (person(type) ? people : hits).push({ type: type, item: x.item, rank: x.rank }); });
+    });
+    var rankOfBest = hits.reduce(function (low, x) { return Math.min(low, x.rank); }, 9);
+    var someone = named(lists, text, person);
+    if (someone) return rankOfBest > 1 ? someone : null;
+    var nearly = people.filter(function (x) { var k = keysOf(x.item)[0]; return q.length >= 5 && k.indexOf(q) === 0 && k.length - q.length <= 2; });
+    if (rankOfBest <= 2) {
+      hits = hits.filter(function (x) { return x.rank === rankOfBest; });
+      var others = hits.filter(function (x) { return x.type !== "house"; });
+      if (others.length) hits = others;
+      if (nearly.length) return null;
+      if (hits.length === 1) return hits[0];
+      if (rankOfBest === 2) return null;
+      var first = hits.slice().sort(function (a, b) { return (a.item.kills ? 1 : 0) - (b.item.kills ? 1 : 0) || keysOf(a.item)[0].length - keysOf(b.item)[0].length; })[0], starts = forms(keysOf(first.item)[0]);
+      return hits.every(function (x) { return x === first || keysOf(x.item).some(function (k) { return starts.some(function (s) { return s.length >= q.length && k.indexOf(s) === 0; }); }); }) ? first : null;
     }
-    if (list === "creatures") {
-      return ((data.creatures || {}).creature_list || []).filter(function (x) { return x && str(x.name) && str(x.race); })
-        .map(function (x) { return { name: x.name, race: x.race }; });
+    if (hits.length) return null;
+    if (people.length) return people.length === 1 && nearly.length === 1 ? people[0] : null;
+    return nameLike(text) && !near(lists, text, 1, 1).length ? { type: "character", item: { q: clean(text) } } : null;
+  }
+  /** Letters to change to get from one word to the other (a swap of two neighbours counts as one), or more than limit. */
+  function distance(a, b, limit) {
+    if (Math.abs(a.length - b.length) > limit) return limit + 1;
+    var before = null, prev = [], cur, i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i];
+      var low = i;
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (before && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], before[j - 2] + 1);
+        if (cur[j] < low) low = cur[j];
+      }
+      if (low > limit) return limit + 1;
+      before = prev; prev = cur;
     }
-    if (list === "spells") {
-      return ((data.spells || {}).spell_list || []).filter(function (x) { return x && str(x.name) && str(x.spell_id); })
-        .map(function (x) { return { name: x.name, id: x.spell_id, words: str(x.formula) ? x.formula : "" }; });
-    }
-    return [];
+    return prev[b.length];
+  }
+  /** Names that are spelt nearly like the text ("dragn lord"): [{type, item}], the nearest first; letters: how many may differ (1 to 3 by length). */
+  function near(lists, query, max, letters) {
+    var q = plain(query), limit = letters || (q.length < 5 ? 1 : q.length < 9 ? 2 : 3), out = [];
+    if (q.length < 3) return [];
+    var qForms = forms(q);
+    KINDS.forEach(function (type, order) {
+      (lists[type] || []).forEach(function (item) {
+        var best = limit + 1;
+        Object.keys(keysOf(item).exact).forEach(function (k) { qForms.forEach(function (f) { if (best) best = Math.min(best, distance(f, k, Math.min(limit, best))); }); });
+        if (best <= limit) out.push({ type: type, item: item, d: best, order: order });
+      });
+    });
+    return out.sort(function (a, b) { return a.d - b.d || a.order - b.order || a.item.name.length - b.item.name.length; }).slice(0, max || 6).map(function (x) { return { type: x.type, item: x.item }; });
   }
 
-  // ------------------------------------------------------------------ routes
+  // ------------------------------------------------------------------ what there is to find
+  function str(v) { return typeof v === "string" && v !== ""; }
+  /** TibiaData's worlds as items. */
+  function worldItems(data) {
+    var w = (data || {}).worlds || {};
+    return (w.regular_worlds || []).concat(w.tournament_worlds || []).filter(function (x) { return x && str(x.name); }).map(function (x) { return { name: x.name }; });
+  }
+  function words(file) { return file ? String(file).replace(/-/g, " ") : ""; }
+  /**
+   * assets/search.json as items per type: creature {name, race, pic, hp, xp} (kills: only in the kill statistics), boss, item {n: how
+   * many creatures drop it}, spell {name, id, words}, house {name, id, town, hall}. alt: the singular, from the picture's name.
+   */
+  function fromIndex(d) {
+    d = d || {};
+    function pics(kind, f) { return f ? kind + "/" + f : ""; }
+    var houses = [];
+    Object.keys(d.houses || {}).forEach(function (town) { d.houses[town].forEach(function (x) { houses.push({ name: x[1], id: String(x[0]), town: town, hall: !!x[2] }); }); });
+    return {
+      creature: (d.creatures || []).map(function (x) { return { name: x[0], race: x[1], alt: words(x[2]), pic: pics("creatures", x[2]), hp: x[3], xp: x[4] }; })
+        .concat((d.races || []).map(function (x) { return { name: title(x[0]), alt: words(x[1]), pic: pics("creatures", x[1]), kills: true }; })),
+      boss: (d.bosses || []).map(function (x) { return { name: x[0], alt: words(x[1]), pic: pics("creatures", x[1]) }; }),
+      item: (d.items || []).map(function (x) { return { name: x[0], alt: words(x[1]), pic: pics("items", x[1]), n: x[2] }; }),
+      spell: (d.spells || []).map(function (x) { return { name: x[0], id: x[3] === 0 ? "" : x[1], words: x[2], image: x[3] === 0 ? "" : "https://static.tibia.com/images/library/" + x[1] + ".png" }; }),
+      house: houses
+    };
+  }
+  var SMALL = /^(of|the|and|in|on|to|from|with|a|an|for)$/i;
+  /** One way of writing creature names, which the sources write in several ("flimsy lost souls", "Acolytes Of The Cult"). */
+  function title(name) {
+    return clean(name).split(" ").map(function (w, i) {
+      return i && SMALL.test(w) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1);
+    }).join(" ");
+  }
+  var indexP = null, loaded = null;
+  /** The items of assets/search.json per type; loaded once, tried again after a failure. */
+  function index() {
+    if (indexP) return indexP;
+    if (!env.fetch || !find.index) return Promise.reject(new Error("no index"));
+    indexP = env.fetch(find.index, { credentials: "omit" }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) { loaded = fromIndex(d); if (!trackerPath("kills")) loaded.creature = loaded.creature.filter(function (x) { return !x.kills; }); return loaded; });
+    indexP.catch(function () { indexP = null; });
+    return indexP;
+  }
+
+  // ------------------------------------------------------------------ addresses
   function rememberedWorld() { return clean(readKey(WORLD_KEY)) || defaultWorld; }
   /**
-   * The hash route of a search: item is the typed text or {q|name, race|id, world, town}. A route whose key is missing
-   * (a creature typed but not picked) opens the type's list page (browse), or "" when there is none (an empty name).
+   * The hash route of a search: item is the typed text or {q|name, race|id, world, town}. A route whose key is missing (a creature
+   * typed but not picked) opens the type's list, filtered by the text (browse), or "" when there is none (an empty name).
    */
   function routeFor(type, item) {
     if (!known(type)) return "";
     var entry = byType[type];
     if (item == null || typeof item !== "object") item = { q: item };
     var q = clean(item.q != null ? item.q : item.name);
+    if (type === "item" && q) return "#/creatures?loot=" + encodeURIComponent(q);
+    if (type === "boss") return "#/bosses" + (q ? "?q=" + encodeURIComponent(q) : "");
+    if (type === "house" && /^\d+$/.test(item.id || "")) return "#/house/" + encodeURIComponent(clean(item.world) || rememberedWorld()) + "/" + item.id;
     var values = { q: q, name: q, race: item.race || item.id, id: item.id, world: clean(item.world) || q || rememberedWorld(), town: clean(item.town) || defaultTown };
     var missing = false;
     var path = entry.route.split("/").map(function (seg) {
@@ -119,8 +284,67 @@
       if (v == null || String(v) === "") { missing = true; return ""; }
       return encodeURIComponent(String(v));
     }).join("/");
-    if (missing) return entry.browse ? "#/" + entry.browse : "";
+    if (missing) return entry.browse ? listRoute(type, q) : "";
     return "#/" + path;
+  }
+  /** The list page of a type, filtered by the text. */
+  function listRoute(type, q) { var e = byType[type]; return e && e.browse ? "#/" + e.browse + (clean(q) ? "?q=" + encodeURIComponent(clean(q)) : "") : ""; }
+  // A local test address (?api=) stays in links to the tracker pages.
+  function localApi() {
+    var LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/, loc = env.location, m = loc && LOCAL.test(loc.hostname) && /[?&]api=([^&#]*)/.exec(loc.search);
+    try { var u = m && new URL(decodeURIComponent(m[1])); return u && LOCAL.test(u.hostname) ? u.href.replace(/\/?$/, "/") : ""; } catch (e) { return ""; }
+  }
+  function trackerPath(key) { return (find.paths || {})[key] || ""; }
+  function trackerHref(key, query) { var api = localApi(); return trackerPath(key) + "?" + query + (api ? "&api=" + encodeURIComponent(api) : ""); }
+  /**
+   * Where a found thing opens, relative to this page: a data view, or a page of the recorded statistics for what Tibia.com's library
+   * does not have (a boss, a creature that is only in the kill statistics).
+   */
+  function hrefFor(type, item) {
+    if (type === "page") return item.href || "";
+    if (type === "wiki") return "https://tibia.fandom.com/wiki/Special:Search?query=" + encodeURIComponent(clean(item.q));
+    var name = clean(item.q != null ? item.q : item.name);
+    if (type === "boss" && name && trackerPath("bosses")) return trackerHref("bosses", "boss=" + encodeURIComponent(name));
+    if (type === "boss" && name && trackerPath("kills")) return trackerHref("kills", "race=" + encodeURIComponent(name.toLowerCase()));
+    if (type === "creature" && name && (item.kills || item.id === "kills") && trackerPath("kills")) return trackerHref("kills", "race=" + encodeURIComponent(name.toLowerCase()));
+    var hash = routeFor(type, item);
+    return hash ? (sitePaths.tibiaHash || "") + hash : "";
+  }
+
+  // ------------------------------------------------------------------ characters and guilds: the tracker API
+  var answers = Object.create(null);   // kind + text -> {items, total, complete}
+  /** Text that can be part of a character's or guild's name. */
+  function nameLike(text) { return /^[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f '.\-]{0,28}$/.test(clean(text)); }
+  /**
+   * Characters (highest level first) or guilds (most members first) whose name starts with the text: a Promise of items with .total.
+   * A shorter text that was answered completely is filtered here instead of asking again.
+   */
+  function suggest(type, text, signal) {
+    var q = normalize(text), base = localApi() || find.api, i, a;
+    if (q.length < 3 || !nameLike(text)) return Promise.resolve([]);
+    if (!base || !env.fetch) return Promise.reject(new Error("no tracker"));
+    for (i = q.length; i >= 3; i--) {
+      a = answers[type + ":" + q.slice(0, i)];
+      if (a && (i === q.length || a.length >= a.total)) {
+        if (i === q.length) return Promise.resolve(a);
+        var part = a.filter(function (x) { return keysOf(x)[0].indexOf(plain(text)) === 0; });
+        part.total = part.length;
+        return Promise.resolve(part);
+      }
+    }
+    var url = base + (type === "guild" ? "guilds?q=" + encodeURIComponent(clean(text)) + "&limit=8&sort=members&order=desc" : "characters?q=" + encodeURIComponent(clean(text)) + "&limit=8&sort=level&dir=desc");
+    return env.fetch(url, { signal: signal, credentials: "omit", headers: { Accept: "application/json" } }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (j) {
+      if (!j || !Array.isArray(j.data)) throw new Error("malformed");
+      var list = j.data.filter(function (x) { return x && str(x.name); }).map(function (x) {
+        return type === "guild" ? { name: x.name, world: x.world, members: x.members } : { name: x.name, world: x.world, level: x.level, vocation: x.vocation };
+      });
+      list.total = Math.max(list.length, (j.meta && j.meta.total) || 0);
+      answers[type + ":" + q] = list;
+      return list;
+    });
   }
 
   // ------------------------------------------------------------------ recent searches
@@ -138,13 +362,13 @@
     if (memory) return memory.slice();
     var list;
     try { list = JSON.parse(readKey(KEY) || "[]"); } catch (e) { list = []; }
-    return Array.isArray(list) ? list.filter(valid).map(tidy).slice(0, MAX) : [];
+    return Array.isArray(list) ? list.filter(valid).map(tidy).slice(0, MAX_RECENT) : [];
   }
   function saveRecents(list) { memory = writeKey(KEY, JSON.stringify(list)) ? null : list; }
   function addRecent(r) {
     if (!valid(r)) return readRecents();
     var entry = tidy(r), n = normalize(entry.q);
-    var list = [entry].concat(readRecents().filter(function (x) { return !(x.type === entry.type && normalize(x.q) === n); })).slice(0, MAX);
+    var list = [entry].concat(readRecents().filter(function (x) { return !(x.type === entry.type && normalize(x.q) === n); })).slice(0, MAX_RECENT);
     saveRecents(list);
     return list.slice();
   }
@@ -156,18 +380,18 @@
     if (!doc) return;
     var TF = win.TF || {};
     var t = TF.t || function (k) { return k; };
-    var SITE = win.TF_SITE || {};
+    var nf = win.Intl ? new Intl.NumberFormat(TF.intl || "en-US") : { format: String };
+    var rules = win.Intl && Intl.PluralRules ? new Intl.PluralRules(TF.intl || "en-US") : { select: function (n) { return n === 1 ? "one" : "other"; } };
 
-    function go(hash) {
+    function go(href) {
       if (win.TFNav && win.TFNav.closeDrawer) win.TFNav.closeDrawer(false);
-      var paths = SITE.paths || {};
-      if (paths.tibiaHash === "" && doc.body.getAttribute("data-page") === "tibia") {
-        if (win.location.hash !== hash) win.location.hash = hash;
-      } else win.location.href = (paths.tibiaHash || paths.tibia || "") + hash;
+      if (href.charAt(0) === "#") {
+        if (win.location.hash !== href) win.location.hash = href;
+      } else win.location.href = href;
     }
     function remember(type, item) {
       var q = clean(item.name != null ? item.name : item.q);
-      if (q) addRecent({ type: type, q: q, id: item.race || item.id });
+      if (q && known(type)) addRecent({ type: type, q: q, id: item.kills ? "kills" : item.race || item.id });
     }
 
     // Any other search form a page may add: data-search-form="<type>", the same routes and recent searches (no page has one now).
@@ -175,10 +399,10 @@
       f.addEventListener("submit", function (e) {
         e.preventDefault();
         var type = f.getAttribute("data-search-form"), field = f.querySelector("input");
-        var hash = clean(field.value) ? routeFor(type, field.value) : "";
-        if (!hash) { field.focus(); return; }
+        var href = clean(field.value) ? hrefFor(type, { q: field.value }) : "";
+        if (!href) { field.focus(); return; }
         remember(type, { q: field.value });
-        go(hash);
+        go(href);
       });
     });
 
@@ -186,53 +410,102 @@
     if (!form) return;
     var select = form.querySelector("[data-search-type]"), input = form.querySelector("[data-search-input]");
     var popup = form.querySelector("[data-search-popup]"), listbox = popup.querySelector("[role=listbox]");
-    var title = popup.querySelector("[data-search-title]"), status = popup.querySelector("[data-search-status]");
+    var titleEl = popup.querySelector("[data-search-title]"), status = popup.querySelector("[data-search-status]");
     var clearBtn = popup.querySelector("[data-search-clear]");
-    var lists = {};          // list name -> {items, promise, error}
-    var shown = [];          // the options: {type, item, recent}
+    var worlds = { items: null, promise: null, error: null }, names = { items: null, promise: null, error: null };
+    var remote = { text: "", character: null, guild: null, waiting: false, failed: false }, remoteTimer = null, remoteCtl = null, remoteP = null;
+    var shown = [];          // the options: {type, item, recent, more, direct}
     var active = -1, open = false, announceTimer = null;
+    var asked = "";          // the text for which Enter was not clear: the list says so
 
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("aria-expanded", "false");
     input.setAttribute("aria-controls", listbox.id);
 
-    function entry() { return known(select.value) ? byType[select.value] : entries[0]; }
-    function typeLabel(type) { return t("js.searchBox.type." + type); }
+    function type() { return Object.prototype.hasOwnProperty.call(byType, select.value) ? select.value : ALL; }
+    function typeLabel(x) { return t("js.searchBox.type." + x); }
+    function wants(x) { return type() === ALL || type() === x || (type() === "house" && x === "world"); }
+    function wantsNames() { return type() === ALL || (byType[type()] || {}).list === "index" || type() === "house"; }
+    function wantsPeople() { return type() === ALL || type() === "character" || type() === "guild"; }
     function updateType() {
-      var text = t("js.searchBox.placeholder." + entry().type);
+      var text = t("js.searchBox.placeholder." + type());
       input.placeholder = text;
       input.setAttribute("aria-label", text);
     }
     var ERR = { notfound: "js.errNotFound", invalid: "js.errInvalid", network: "js.errNetwork", server: "js.errServer", ratelimit: "js.errRateLimit", malformed: "js.errMalformed" };
 
-    function ensureList(name) {
-      var L = lists[name] || (lists[name] = { items: null, promise: null, error: null });
-      if (L.items) return Promise.resolve(L.items);
-      if (L.promise) return L.promise;
-      if (!win.TFData) return Promise.resolve(null);
-      L.error = null;
-      L.promise = win.TFData.get(name, []).then(function (r) {
-        L.items = itemsFrom(name, r.data);
-        L.promise = null;
-        render();
-        return L.items;
-      }, function (e) {
-        L.promise = null;
-        L.error = e || { kind: "network" };
-        render();
-        return null;
+    // The pages of this site, by their names in the menu drawer.
+    var pages = null;
+    function pageItems() {
+      if (!pages) {
+        var seen = Object.create(null);
+        pages = Array.prototype.map.call(doc.querySelectorAll("a.drawer-link[href], .drawer-links a[href]"), function (a) {
+          var use = a.querySelector("use"), label = clean(a.textContent);
+          if (a.target === "_blank" || seen[label]) return null;
+          seen[label] = true;
+          return { name: label, link: a, find: (a.getAttribute("data-find") || "").split(", "), icon: use ? use.getAttribute("href") : "" };
+        }).filter(Boolean);
+      }
+      pages.forEach(function (p) { p.href = p.link.getAttribute("href"); });   // links to a world follow the visitor's last world
+      return pages;
+    }
+
+    /** Loads a list once; the popup is drawn again when it is there or has failed. */
+    function load(box, ask) {
+      if (box.items) return Promise.resolve(box.items);
+      if (!box.promise) {
+        box.error = null;
+        box.promise = ask().then(function (items) { box.items = items; box.promise = null; render(); return items; },
+          function (e) { box.promise = null; box.error = e || {}; render(); return null; });
+      }
+      return box.promise;
+    }
+    function ensure() {
+      return Promise.all([
+        wants("world") && win.TFData ? load(worlds, function () { return win.TFData.get("worlds", []).then(function (r) { return worldItems(r.data); }); }) : null,
+        wantsNames() ? load(names, index) : null]);
+    }
+
+    /** Asks for characters and guilds once typing has paused; the promise is done when the answers for this text are there. */
+    function askPeople(now) {
+      var text = clean(input.value);
+      if (!wantsPeople() || normalize(text).length < 3 || !nameLike(text)) {
+        clearTimeout(remoteTimer);
+        if (remoteCtl) remoteCtl.abort();
+        remote = { text: "", character: null, guild: null, waiting: false, failed: false };
+        return Promise.resolve();
+      }
+      if (remote.text === text + "|" + type() && (!now || !remote.waiting || remoteP)) return remoteP || Promise.resolve();
+      clearTimeout(remoteTimer);
+      if (remoteCtl) remoteCtl.abort();
+      remoteCtl = win.AbortController ? new win.AbortController() : null;
+      var ctl = remoteCtl, mine = remote = { text: text + "|" + type(), character: remote.character, guild: remote.guild, waiting: true, failed: false };
+      remoteP = new Promise(function (resolve) {
+        remoteTimer = setTimeout(function () {
+          var kinds = ["character", "guild"].filter(wants);
+          Promise.all(kinds.map(function (k) {
+            return suggest(k, text, ctl && ctl.signal).then(function (list) { mine[k] = list; }, function () { mine[k] = null; mine.failed = true; });
+          })).then(function () {
+            if (mine !== remote) return resolve();
+            mine.waiting = false;
+            remoteP = null;
+            render();
+            resolve();
+          });
+        }, now ? 0 : 300);
       });
-      return L.promise;
+      return remoteP;
     }
 
     function announce(text) {
       clearTimeout(announceTimer);
-      if (TF.announce && text) announceTimer = setTimeout(function () { TF.announce(text); }, 500);
+      if (TF.announce && text) announceTimer = setTimeout(function () { TF.announce(text); }, 700);
     }
+    function options() { return listbox.querySelectorAll("[role=option]"); }
     function setActive(i) {
-      var opts = listbox.querySelectorAll("[role=option]");
-      active = opts.length ? (i + opts.length) % opts.length : -1;
+      var opts = options();
+      active = i < 0 || !opts.length ? -1 : i % opts.length;
       Array.prototype.forEach.call(opts, function (o, j) { o.setAttribute("aria-selected", j === active ? "true" : "false"); });
       if (active >= 0) {
         input.setAttribute("aria-activedescendant", opts[active].id);
@@ -245,107 +518,245 @@
       input.setAttribute("aria-expanded", "false");
       setActive(-1);
     }
+
+    function el(tag, cls, text) { var x = doc.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
+    /** The picture of a find: the game's own, a spell's icon, a page's symbol, or a symbol of its kind. */
+    var ICONS = { character: "user", guild: "users", world: "globe", house: "house", creature: "paw-print", boss: "crown", item: "package", spell: "wand-sparkles", page: "arrow-right", wiki: "book-open" };
+    function picture(o) {
+      var box = el("span", "search-option-pic"), src = o.item.pic ? (find.images || "") + o.item.pic + ".webp" : o.item.image || "";
+      box.setAttribute("aria-hidden", "true");
+      function symbol() {
+        var NS = "http://www.w3.org/2000/svg", svg = doc.createElementNS(NS, "svg"), use = doc.createElementNS(NS, "use");
+        svg.setAttribute("class", "ic");
+        use.setAttribute("href", !o.recent && !o.more && o.item.icon || (find.icons || "") + "#i-" + (o.recent ? "clock" : o.more ? "search" : ICONS[o.type]));
+        svg.appendChild(use);
+        box.textContent = "";
+        box.appendChild(svg);
+      }
+      if (o.recent || !src) { symbol(); return box; }
+      var img = el("img");
+      img.alt = "";
+      img.decoding = "async";
+      if (o.item.image) img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", symbol);
+      img.src = src;
+      box.appendChild(img);
+      return box;
+    }
+    function meta(o) {
+      var x = o.item;
+      if (o.type === "wiki") return t("js.searchBox.wikiNote");
+      if (o.recent || o.near) return typeLabel(o.type);
+      if (o.more || o.direct) return "";
+      if (o.type === "character") return [x.level ? t("js.levelVocation", { level: nf.format(x.level), vocation: x.vocation && x.vocation !== "None" ? x.vocation : "" }).trim() : "", x.world].filter(Boolean).join(" · ");
+      if (o.type === "guild") return [x.members ? t("js.searchBox.members." + rules.select(x.members), { n: nf.format(x.members) }) : "", x.world].filter(Boolean).join(" · ");
+      if (o.type === "creature") return x.hp ? t("js.finder.hpXp", { hp: nf.format(x.hp), xp: nf.format(x.xp) }) : t("js.searchBox.killsOnly");
+      if (o.type === "item") return t("js.searchBox.drops." + rules.select(x.n), { n: nf.format(x.n) });
+      if (o.type === "house") return x.town ? x.town + " · " + rememberedWorld() : t("js.toolHouses");
+      if (o.type === "boss") return type() === "creature" ? typeLabel("boss") : "";
+      return o.type === "spell" ? x.words : "";
+    }
     function option(o, i) {
-      var li = doc.createElement("li");
+      var li = el("li", "search-option" + (o.more ? " search-option-more" : ""));
       li.id = listbox.id + "-" + i;
-      li.className = "search-option";
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", "false");
-      var name = doc.createElement("span");
-      name.className = "search-option-name";
-      name.textContent = o.recent ? o.item.q : o.item.name;
-      li.appendChild(name);
-      var meta = o.recent ? typeLabel(o.type) : o.item.words;
-      if (meta) {
-        var m = doc.createElement("span");
-        m.className = "search-option-meta";
-        m.textContent = meta;
-        li.appendChild(m);
-      }
+      li.appendChild(picture(o));
+      var text = el("span", "search-option-text"), m = meta(o);
+      text.appendChild(el("span", "search-option-name", o.more ? t("js.searchBox.showAll", { n: nf.format(o.more) }) : o.direct ? t("js.searchBox.open." + o.type, { name: o.item.q }) : o.recent ? o.item.q : o.item.name));
+      if (m) text.appendChild(el("span", "search-option-meta", m));
+      li.appendChild(text);
       return li;
     }
-    /** Rebuilds the popup from the field: recent searches when empty, else suggestions or the list's state. */
+    /** The lists as they are now, for groups() and near(). */
+    function lists() {
+      var n = names.items || {}, out = {}, k = type();
+      ["creature", "boss", "item", "spell", "house"].forEach(function (x) { if (k === ALL || k === x || (k === "creature" && x === "boss")) out[x] = n[x]; });
+      if (wants("world")) out.world = worlds.items;
+      if (k === ALL) out.page = pageItems();
+      if (wants("character")) out.character = remote.character;
+      if (wants("guild")) out.guild = remote.guild;
+      return out;
+    }
+    /** A find as an option; with "House" chosen, a world stands for its houses. */
+    function findOf(kind, item) { return kind === "world" && type() === "house" ? { type: "house", item: { name: item.name, world: item.name } } : { type: kind, item: item }; }
+    /** Where all results of a group are listed, or "" when there is no such page. */
+    function allOf(kind, text) {
+      if (kind === "item") return hrefFor("item", { q: text });
+      if (kind === "character" && trackerPath("directory")) return trackerHref("directory", "q=" + encodeURIComponent(text) + "&sort=level&dir=desc");
+      if (kind === "boss" && trackerPath("bosses")) return trackerHref("bosses", "q=" + encodeURIComponent(text));
+      if (kind === "guild" && trackerPath("guilds")) return trackerHref("guilds", "q=" + encodeURIComponent(text));
+      return listRoute(kind, text) ? (sitePaths.tibiaHash || "") + listRoute(kind, text) : "";
+    }
+
+    /** Rebuilds the popup from the field: recent searches when empty, else what was found, or the state of the lists. */
     function render() {
       var focused = doc.activeElement === input || popup.contains(doc.activeElement);
-      var text = clean(input.value), e = entry(), statusText = "", retry = null, recent = false;
+      var text = clean(input.value), kind = type(), notes = [], retry = null, recent = false, blocks = [];
+      var before = active >= 0 ? shown[active] : null;
       shown = [];
       if (!text) {
         shown = readRecents().map(function (r) { return { type: r.type, item: r, recent: true }; });
         recent = shown.length > 0;
-      } else if (e.list) {
-        var L = lists[e.list];
-        if (L && L.items) {
-          shown = filter(L.items, text).map(function (item) { return { type: e.type, item: item }; });
-          if (!shown.length) statusText = t("js.searchBox.noMatches");
-          announce(shown.length ? t("js.searchBox.count", { n: shown.length }) : statusText);
-        } else if (L && L.error) {
-          statusText = t(Object.prototype.hasOwnProperty.call(ERR, L.error.kind) ? ERR[L.error.kind] : "js.errNetwork");
-          retry = e.list;
-          announce(statusText);
-        } else if (L && L.promise) statusText = t("js.loading");
+        blocks = [{ options: shown }];
+      } else {
+        var found = groups(lists(), text, kind === ALL ? PER_GROUP : MAX);
+        blocks = found.map(function (g) {
+          var opts = g.items.map(function (item) { return findOf(g.type, item); });
+          if (g.total > opts.length && allOf(g.type, text)) opts.push({ type: g.type, item: { q: text }, more: g.total });
+          return { type: g.type, options: opts };
+        });
+        if (!found.length && text.length > 3 && !remote.waiting) {
+          var close = near(lists(), text, 4);
+          if (close.length) blocks.push({ type: "near", options: close.map(function (x) { var o = findOf(x.type, x.item); o.near = true; return o; }) });
+        }
+        if (wantsPeople() && nameLike(text) && text.length >= 2) {
+          var direct = ["character", "guild"].filter(function (k) { return wants(k) && !resolve(remote[k], text); }).map(function (k) { return { type: k, item: { q: text }, direct: true }; });
+          if (direct.length) blocks.push({ type: "direct", options: direct });
+        }
+        if ((kind === ALL || kind === "item") && text.length > 2 && !named(lists(), text, thing)) blocks.push({ type: "wiki", options: [{ type: "wiki", item: { q: text }, direct: true }] });
+        shown = blocks.reduce(function (all, b) { return all.concat(b.options); }, []);
+        var failed = wantsNames() && names.error ? names.error : wants("world") && worlds.error ? worlds.error : null;
+        if (failed) { notes.push(t(Object.prototype.hasOwnProperty.call(ERR, failed.kind) ? ERR[failed.kind] : "js.searchBox.listFailed")); retry = true; }
+        else if ((wantsNames() && names.promise) || (wants("world") && worlds.promise)) notes.push(t("js.loading"));
+        if (wantsPeople()) {
+          if (remote.waiting) notes.push(t("js.searchBox.asking"));
+          else if (remote.failed) notes.push(t("js.searchBox.noNames"));
+          else if (kind !== ALL && normalize(text).length < 3) notes.push(t("js.searchBox.threeLetters"));
+        }
+        var hits = shown.filter(function (o) { return !o.direct && !o.more; }).length;
+        if (!hits && !notes.length) notes.push(t("js.searchBox.noMatches"));
+        if (asked === text && !notes.length) notes.push(t("js.searchBox.choose"));
+        announce(hits && asked !== text ? t("js.searchBox.count", { n: hits }) : notes.join(" "));
       }
       listbox.textContent = "";
-      shown.forEach(function (o, i) { listbox.appendChild(option(o, i)); });
+      var n = 0;
+      blocks.forEach(function (b) {
+        var into = listbox;
+        if ((kind === ALL || b.type === "near") && b.type && b.options.length) {
+          var group = el("li", "search-group"), head = el("span", "search-group-title", t("js.searchBox.group." + b.type));
+          head.id = listbox.id + "-g-" + b.type;
+          group.setAttribute("role", "group");
+          group.setAttribute("aria-labelledby", head.id);
+          into = el("ul", "search-group-list");
+          into.setAttribute("role", "presentation");
+          group.appendChild(head);
+          group.appendChild(into);
+          listbox.appendChild(group);
+        }
+        b.options.forEach(function (o) { into.appendChild(option(o, n++)); });
+      });
+      listbox.classList.toggle("search-options-grouped", kind === ALL && !!text);
       listbox.hidden = !shown.length;
       listbox.setAttribute("aria-label", recent ? t("js.searchBox.recent") : t("js.searchBox.suggestions"));
-      title.hidden = !recent;
+      titleEl.hidden = !recent;
       clearBtn.hidden = !recent;
       status.textContent = "";
-      status.hidden = !statusText;
-      if (statusText) {
-        var s = doc.createElement("span");
-        s.textContent = statusText;
-        status.appendChild(s);
+      status.hidden = !notes.length;
+      if (notes.length) {
+        status.appendChild(el("span", "", notes.join(" ")));
         if (retry) {
-          var b = doc.createElement("button");
+          var b = el("button", "btn search-retry", t("js.retry"));
           b.type = "button";
-          b.className = "btn search-retry";
-          b.textContent = t("js.retry");
-          b.addEventListener("click", function () { input.focus(); ensureList(retry); render(); });
+          b.addEventListener("click", function () { input.focus(); ensure(); render(); });
           status.appendChild(b);
         }
       }
-      open = focused && (shown.length > 0 || !!statusText);
+      open = focused && (shown.length > 0 || notes.length > 0);
       popup.hidden = !open;
       input.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) fit();
+      // Characters arrive after the rest: the option chosen with the arrow keys stays the active one.
       active = -1;
       input.removeAttribute("aria-activedescendant");
+      if (before && text) shown.some(function (o, i) {
+        if (o.type !== before.type || !!o.more !== !!before.more || !!o.direct !== !!before.direct || (o.item !== before.item && o.item.q !== before.item.q)) return false;
+        if (o.item !== before.item && !o.more && !o.direct) return false;
+        setActive(i);
+        return true;
+      });
     }
+    /** The popup ends above the phone's keyboard. */
+    function fit() {
+      var v = win.visualViewport, room = (v ? v.height + v.offsetTop : win.innerHeight) - popup.getBoundingClientRect().top - 8;
+      popup.style.maxHeight = Math.max(180, Math.round(room)) + "px";
+    }
+    if (win.visualViewport) win.visualViewport.addEventListener("resize", function () { if (open) fit(); });
 
-    function finish(type, item) {
-      var hash = routeFor(type, item);
-      if (!hash) { input.focus(); return; }
-      if (byType[type].browse !== hash.slice(2)) remember(type, item);   // routeFor returned a route: type is known
+    function finish(kind, item) {
+      var href = hrefFor(kind, item);
+      if (!href) { input.focus(); return; }
+      remember(kind, item);
       close();
-      go(hash);
+      go(href);
     }
     function choose(i) {
       var o = shown[i];
       if (!o) return;
-      if (o.recent) { select.value = o.type; updateType(); }
-      input.value = o.recent ? o.item.q : o.item.name;
+      if (o.more) { close(); go(allOf(o.type, o.item.q)); return; }
+      if (o.recent && type() !== ALL) { select.value = o.type; updateType(); }
+      input.value = o.item.q != null ? o.item.q : o.item.name;
       finish(o.type, o.item);
     }
-    /** Enter without an active option: the exact name; for a list type the exact item, else the first suggestion. */
+    /** With one type chosen: what Enter opens for the typed text, from the lists as they are: {type, item} or null. */
+    function best(text, exactOnly) {
+      var g = groups(lists(), text, 1)[0];
+      return g && (!exactOnly || g.rank === 0) ? findOf(g.type, g.items[0]) : null;
+    }
+    function wait(promise, ms) { return Promise.race([promise, new Promise(function (r) { setTimeout(r, ms); })]); }
+    /** Several things could be meant: the list stays open (or opens again after a click on "Search"), its first entry marked. */
+    function letChoose(text) {
+      asked = text;
+      if (doc.activeElement !== input) input.focus();
+      render();
+      setActive(0);
+    }
+    /** Enter without an active option: what decide() or the chosen type finds, never a silent nothing. */
     function submitTyped() {
-      var e = entry(), text = clean(input.value);
-      if (e.exact) { if (text) finish(e.type, { q: text }); else input.focus(); return; }
-      if (!text) { finish(e.type, {}); return; }
-      (e.list ? ensureList(e.list) : Promise.resolve(null)).then(function (items) {
-        var item = items && (resolve(items, text) || filter(items, text)[0]);
-        finish(e.type, item || { q: text });
+      var kind = type(), text = clean(input.value);
+      if (!text) {   // nothing typed: a list to browse, if the type has one
+        var list = kind === ALL ? "" : hrefFor(kind, {});
+        if (list) { close(); go(list); } else input.focus();
+        return;
+      }
+      if (kind === "character" || kind === "guild") { finish(kind, { q: text }); return; }
+      ensure().then(function () {
+        if (clean(input.value) !== text) return null;
+        if (kind === ALL || kind === "house") {   // an exact name of the game need not wait for the guilds and characters (an item's does)
+          var hit = named(lists(), text, thing);
+          return hit && hit.type !== "item" ? findOf(hit.type, hit.item) : wait(askPeople(true), 2500).then(function () { var x = decide(lists(), text); return x && findOf(x.type, x.item); });
+        }
+        var exact = best(text, true);
+        // "Ferumbras" typed as an item or a spell is still the boss: an exact name of another kind goes before a similar one.
+        if (!exact && names.items) {
+          var other = groups(names.items, text, 1)[0];
+          if (other && other.rank === 0) return { type: other.type, item: other.items[0] };
+        }
+        return exact || best(text);
+      }).then(function (hit) {
+        if (clean(input.value) !== text) return;
+        if (hit) { finish(hit.type, hit.item); return; }
+        if (kind === ALL || kind === "house") { letChoose(text); return; }
+        close();
+        go((sitePaths.tibiaHash || "") + (kind === "item" ? routeFor(kind, text) : listRoute(kind, text)));
       });
     }
 
     form.addEventListener("submit", function (ev) { ev.preventDefault(); submitTyped(); });
-    select.addEventListener("change", function () { updateType(); close(); });
-    input.addEventListener("focus", function () { if (entry().list) ensureList(entry().list); render(); });
-    input.addEventListener("input", function () { if (entry().list) ensureList(entry().list); render(); });
+    select.addEventListener("change", function () {
+      try { win.sessionStorage.setItem("tf-search-type", select.value); } catch (e) { /* chosen for this page only */ }
+      updateType();
+      close();
+    });
+    function typed() { ensure(); askPeople(false); render(); }
+    input.addEventListener("focus", typed);
+    input.addEventListener("input", function () { active = -1; asked = ""; typed(); });
     input.addEventListener("keydown", function (ev) {
+      if (ev.isComposing) return;
       if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
         ev.preventDefault();
         if (!open) render();
-        if (open) setActive(ev.key === "ArrowDown" ? active + 1 : active < 0 ? -1 : active - 1);
+        if (open) setActive(ev.key === "ArrowDown" ? active + 1 : active > 0 ? active - 1 : options().length - 1);   // around the ends
       } else if (ev.key === "Enter") {
         if (open && active >= 0) { ev.preventDefault(); choose(active); }
       } else if (ev.key === "Escape") {
@@ -369,7 +780,7 @@
     popup.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
     listbox.addEventListener("click", function (ev) {
       var li = ev.target.closest && ev.target.closest("[role=option]");
-      if (li) choose(Array.prototype.indexOf.call(listbox.children, li));
+      if (li) choose(Array.prototype.indexOf.call(options(), li));
     });
     clearBtn.addEventListener("click", function () {
       clearRecents();
@@ -384,14 +795,18 @@
     });
     doc.addEventListener("click", function (ev) { if (open && !form.contains(ev.target)) close(); });
 
+    // The type chosen in this tab stays chosen on the next page; a new visit starts with everything.
+    try {
+      var kept = win.sessionStorage.getItem("tf-search-type");
+      if (kept && Object.prototype.hasOwnProperty.call(byType, kept)) select.value = kept;
+    } catch (e) { /* storage blocked */ }
     // On the Tibia page the header shows the character or guild being viewed, so a misspelt name can be corrected.
     function syncFromRoute() {
       if (doc.activeElement === input) return;
       var m = /^#\/(character|guild)\/([^/]+)\/?$/.exec(win.location.hash);
       if (!m || !known(m[1])) return;
       try { input.value = decodeURIComponent(m[2]); } catch (e) { return; }
-      select.value = m[1];
-      updateType();
+      if (type() !== ALL) { select.value = m[1]; updateType(); }
     }
     if (doc.body.getAttribute("data-page") === "tibia") {
       syncFromRoute();
@@ -401,8 +816,9 @@
   }
 
   return {
-    normalize: normalize, filter: filter, resolve: resolve, itemsFrom: itemsFrom, routeFor: routeFor, types: entries.map(function (e) { return e.type; }),
-    recents: { read: readRecents, add: addRecent, clear: clearRecents, key: KEY, max: MAX },
+    normalize: normalize, filter: filter, resolve: resolve, groups: groups, decide: decide, near: near, title: title, worldItems: worldItems, fromIndex: fromIndex, index: index, suggest: suggest,
+    routeFor: routeFor, listRoute: listRoute, hrefFor: hrefFor, types: entries.map(function (e) { return e.type; }),
+    recents: { read: readRecents, add: addRecent, clear: clearRecents, key: KEY, max: MAX_RECENT },
     mount: mount
   };
 });

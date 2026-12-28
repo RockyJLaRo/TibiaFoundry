@@ -1,13 +1,14 @@
 /*
- * Tibia Foundry header menu (every page, after site.js). The links come from registry.json "menu" (build_site.py writes them
- * into the header, the drawer and the footer, so every destination works without JavaScript).
+ * Tibia Foundry header menu (every page, after site.js; on the static library pages in assets/library/<lang>.js, after
+ * library-page.js). The links come from registry.json "menu" (build_site.py writes them into the header, the drawer and the footer,
+ * so every destination works without JavaScript).
  *
  * * Desktop (1024 px and wider): each group is a disclosure button (aria-expanded) controlling a hidden panel - not an ARIA
  *   menu. Escape, a click outside or focus leaving the group closes it; only one panel is open at a time.
  * * Below 1024 px, and on a wider window whose header does not fit on one line (long labels; the class nav-collapsed), the
  *   menu button opens the drawer: a modal dialog with collapsible groups, the languages and the theme toggle. Tab stays
  *   inside it, Escape and the backdrop close it, and focus returns to the menu button.
- * * On the Tibia page the data view in the address (#/guilds/...) marks its menu link as the current page.
+ * * "/" focuses the header search, and links to a world's data open the world the visitor looked at last.
  */
 (function () {
   "use strict";
@@ -110,7 +111,7 @@
   // ---------------------------------------------------------------- the desktop header must fit on one line, else the drawer
   function fit() {
     root.classList.remove("nav-collapsed");
-    if (wide.matches && bar.scrollWidth > bar.clientWidth + 1) {
+    if (wide.matches && bar.scrollWidth > bar.clientWidth) {
       root.classList.add("nav-collapsed");
       closePanel(openGroup);
     } else if (wide.matches) {
@@ -126,24 +127,43 @@
   fit();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 
-  // ---------------------------------------------------------------- Tibia page: the data view in the address is the current page
-  var ALIAS = { world: "worlds", guild: "guilds", house: "houses", creature: "creatures", spell: "spells" };
-  function markRoute() {
-    var seg = location.hash.replace(/^#\/?/, "").split("/")[0];
-    seg = ALIAS[seg] || seg;
-    document.querySelectorAll("a[data-menu-dest^='route:']").forEach(function (a) {
-      var mine = a.getAttribute("data-menu-dest").slice(6).split("/")[0];
-      if (seg && mine === seg) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-    });
+  // ---------------------------------------------------------------- the group that holds the current page. The build marks the links of
+  // its own page; on the Tibia page data-app.js marks the link of the data view in the address and calls this.
+  function markGroups() {
     document.querySelectorAll(".nav-group, .drawer-group").forEach(function (g) {
       var head = g.querySelector(".nav-button, .drawer-summary");
       if (g.querySelector("a[aria-current='page']")) head.setAttribute("data-current", ""); else head.removeAttribute("data-current");
     });
   }
-  if (document.body.getAttribute("data-page") === "tibia") {
-    markRoute();
-    window.addEventListener("hashchange", markRoute);
-  }
 
-  window.TFNav = { openDrawer: openDrawer, closeDrawer: closeDrawer, isOpen: drawerOpen, fit: fit };
+  // ---------------------------------------------------------------- "/" focuses the header search field (src/js/search.js), not while
+  // typing and not while the menu drawer (a modal dialog) is open. The header shows its search row while the field has focus.
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+    var tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (document.activeElement && document.activeElement.isContentEditable)) return;
+    if (drawerOpen()) return;
+    var field = document.querySelector("form[data-global-search] [data-search-input]");
+    if (field && field.getClientRects().length) { e.preventDefault(); field.focus({ preventScroll: true }); }
+  });
+
+  // ---------------------------------------------------------------- menu links to a world's data view
+  // A link with data-world-route="guilds/{world}" (menus, section strip, home shortcuts) opens the world the visitor looked at
+  // last (tf-world, kept by the data views and the tracker); the build wrote the default world into its address.
+  function worldLinks() {
+    var w = null;
+    try { w = localStorage.getItem("tf-world"); } catch (e) { /* storage blocked */ }
+    if (!w) return;
+    document.querySelectorAll("a[data-world-route]").forEach(function (a) {
+      var href = a.getAttribute("href") || "", i = href.indexOf("#/");
+      if (i < 0) return;
+      a.setAttribute("href", href.slice(0, i) + "#/" + a.getAttribute("data-world-route").split("/").map(function (s) {
+        return encodeURIComponent(s === "{world}" ? w : s);
+      }).join("/"));
+    });
+  }
+  worldLinks();
+  if (window.TF) window.TF.worldLinks = worldLinks;
+
+  window.TFNav = { openDrawer: openDrawer, closeDrawer: closeDrawer, isOpen: drawerOpen, fit: fit, markGroups: markGroups };
 })();

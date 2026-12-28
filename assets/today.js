@@ -17,7 +17,7 @@
   var rashid = root.querySelector("[data-today-rashid]");
   var countdown = root.querySelector("[data-today-countdown]");
   var clock = root.querySelector("[data-today-clock]");
-  var clockFormat = window.Intl ? new Intl.DateTimeFormat(I18N.intl || "en-US", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : null;
+  var clockFormat = window.Intl ? new Intl.DateTimeFormat(I18N.intl || "en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }) : null;
 
   function render() {
     var now = Date.now();

@@ -1,6 +1,5 @@
 /*
- * Tibia Foundry website shell (every page): texts (TF.t), theme, language selector and offer, the "/" shortcut to the
- * header search (src/js/search.js), copy buttons, screenshot tabs, lightbox and the analytics click events.
+ * Tibia Foundry website shell (every page): texts (TF.t), theme, language selector and offer, copy buttons, screenshot tabs, lightbox and the analytics click events.
  * Texts come from window.TF_I18N (written into each page by build_site.py from src/locales/<lang>.json).
  */
 (function () {
@@ -90,8 +89,21 @@
     if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return;
     store(LANG_KEY, a.getAttribute("data-lang"));
     if (a.getAttribute("data-lang") === I18N.lang) { e.preventDefault(); closeLang(); return; }
-    // The data views live in the hash (#/character/...): keep it so the same view opens in the new language.
-    if (location.hash) { e.preventDefault(); location.href = a.getAttribute("href") + location.hash; }
+    // What is open stays open in the new language: the record or filters in the query (?name=Antica) and the data view in the
+    // hash (#/character/...). A link that already has a query (the calculators' values) keeps its own.
+    var href = a.getAttribute("href"), query = new URLSearchParams(location.search);
+    query.delete("lang");
+    if (href.indexOf("?") < 0 && query.toString()) href += "?" + query.toString();
+    if (href + location.hash !== a.getAttribute("href")) { e.preventDefault(); location.href = href + location.hash; }
+  });
+
+  // "Skip to content": the address stays as it is, because on the Tibia data page the hash names the data view.
+  var skip = document.querySelector(".skip"), main = document.getElementById("main");
+  if (skip && main) skip.addEventListener("click", function (e) {
+    e.preventDefault();
+    if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+    main.focus();
+    main.scrollIntoView();
   });
 
   var langBox = document.getElementById("lang"), langBtn = document.getElementById("lang-btn"), langMenu = document.getElementById("lang-menu");
@@ -167,7 +179,6 @@
     var dark = currentTheme() === "dark";
     toggles.forEach(function (btn) {
       btn.setAttribute("aria-label", dark ? t("js.themeToLight") : t("js.themeToDark"));
-      btn.setAttribute("aria-pressed", String(dark));
       var text = btn.querySelector(".theme-label");
       if (text) text.textContent = dark ? t("js.themeToLight") : t("js.themeToDark");
     });
@@ -201,16 +212,38 @@
   // The header menu and the phone drawer are src/js/nav.js; it closes the language menu through TF.closeLang.
   window.TF.closeLang = closeLang;
 
-  // ---------------------------------------------------------------- "/" focuses the header search field (src/js/search.js), not while
-  // typing and not while the menu drawer (a modal dialog) is open. The header shows its search row while the field has focus.
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
-    var tag = (document.activeElement && document.activeElement.tagName) || "";
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (document.activeElement && document.activeElement.isContentEditable)) return;
-    if (window.TFNav && window.TFNav.isOpen && window.TFNav.isOpen()) return;
-    var field = document.querySelector("form[data-global-search] [data-search-input]");
-    if (field && field.getClientRects().length) { e.preventDefault(); field.focus({ preventScroll: true }); }
-  });
+  // ---------------------------------------------------------------- strips that scroll sideways on phones (section tabs, a world's
+  // datasets, profile sections, time ranges): the selected entry is brought into view, and an edge fades where more follows. Views
+  // draw their strips at any time and mark another entry without a new page, so <main> is watched for both.
+  var STRIPS = ".data-nav ul, .world-bar-links, .profile-nav, .trk-range, .tabs, [data-strip]", strips = window.WeakMap ? new WeakMap() : null, stripsDue = false;
+  function stripEdges(el) {
+    el.classList.toggle("fade-start", el.scrollLeft > 2);
+    el.classList.toggle("fade-end", el.scrollLeft < el.scrollWidth - el.clientWidth - 2);
+  }
+  function wireStrips() {
+    stripsDue = false;
+    document.querySelectorAll(STRIPS).forEach(function (el) {
+      if (!el.clientWidth) return;   // a hidden row
+      var current = el.querySelector("[aria-current]:not([aria-current=false]), [aria-pressed=true], [aria-selected=true]"), known = strips.get(el);
+      if (!known) {
+        el.addEventListener("scroll", function () { stripEdges(el); }, { passive: true });
+        strips.set(el, known = {});
+      }
+      if (current && known.current !== current && el.scrollWidth > el.clientWidth) {
+        var box = el.getBoundingClientRect(), at = current.getBoundingClientRect();
+        if (at.left < box.left + 28 || at.right > box.right - 28) el.scrollLeft += at.left - box.left - (box.width - at.width) / 2;
+      }
+      known.current = current;
+      stripEdges(el);
+    });
+  }
+  function dueStrips() { if (!stripsDue) { stripsDue = true; requestAnimationFrame(wireStrips); } }
+  if (strips && main && window.MutationObserver) {
+    wireStrips();
+    new MutationObserver(dueStrips).observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-current", "aria-pressed", "hidden"] });
+    window.addEventListener("resize", dueStrips);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(dueStrips);
+  }
 
   // ---------------------------------------------------------------- tabs (screenshots)
   document.querySelectorAll("[role=tablist]").forEach(function (list) {
@@ -252,23 +285,6 @@
 
   // ---------------------------------------------------------------- footer: the current year (the build year is the fallback)
   Array.prototype.forEach.call(document.querySelectorAll("[data-year]"), function (el) { el.textContent = String(new Date().getFullYear()); });
-
-  // ---------------------------------------------------------------- menu links to a world's data view
-  // A link with data-world-route="guilds/{world}" (menus, section strip, home shortcuts) opens the world the visitor looked at
-  // last (tf-world, kept by the data views and the tracker); the build wrote the default world into its address.
-  function worldLinks() {
-    var w = read("tf-world");
-    if (!w) return;
-    document.querySelectorAll("a[data-world-route]").forEach(function (a) {
-      var href = a.getAttribute("href") || "", i = href.indexOf("#/");
-      if (i < 0) return;
-      a.setAttribute("href", href.slice(0, i) + "#/" + a.getAttribute("data-world-route").split("/").map(function (s) {
-        return encodeURIComponent(s === "{world}" ? w : s);
-      }).join("/"));
-    });
-  }
-  worldLinks();
-  window.TF.worldLinks = worldLinks;
 
   // ---------------------------------------------------------------- statistics opt-out (Legal page): stored as tf-analytics=off;
   // the layout's Google tag snippet reads it before configuring the tag. The browser's Global Privacy Control also turns it off.
