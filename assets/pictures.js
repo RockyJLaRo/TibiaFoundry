@@ -62,6 +62,8 @@ window.TF_PICTURES={"creatures":["a-weak-spot","abyssador","abyssal-calamary","a
     creature: function (name, size, fallback) { return box(url("creatures", name), size, fallback); },
     item: function (name, size) { return box(url("items", name), size); },
     /** Any published picture by its path ("items/compass"). */
+    /** Where the pictures are, for one that is no symbol (the map sections of the Boss Tracker). */
+    base: base,
     path: function (path, size) { return box(base + path + ".webp", size); },
     /** A 32 px picture at an https address a data source gives (spell icons on Tibia.com). */
     external: function (address) { return box(null, "", address); },

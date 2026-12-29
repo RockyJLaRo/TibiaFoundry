@@ -699,11 +699,19 @@
         }).catch(function () { location.replace(pageHref("hub", "q=" + encodeURIComponent(name))); });
         return;
       }
-      clear(root).appendChild(h("div", { class: "notice" },
+      var field = h("input", { class: "input", id: "trk-entry-q", type: "search", autocomplete: "off", spellcheck: "false", maxlength: 29, required: true, placeholder: t("tracker.searchLabel") });
+      var mine = window.TFFollow ? window.TFFollow.list("character").slice(0, 12) : [];
+      clear(root).appendChild(h("div", { class: "trk-entry" },
         h("p", { text: t("trk.pickCharacter") }),
-        h("p", { class: "trk-actions" },
-          h("a", { class: "btn btn-small", href: (paths().hub || "../") + (apiParam() ? "?" + apiParam().slice(1) : "") }, t("nav.item.trackerSearch")), " ",
-          h("a", { class: "btn btn-small btn-quiet", href: (paths().directory || "../directory/") + (apiParam() ? "?" + apiParam().slice(1) : "") }, t("nav.item.trackerDirectory")))));
+        h("form", { class: "search-row trk-search", role: "search", onsubmit: function (e) {
+          e.preventDefault();
+          var q = field.value.replace(/\s+/g, " ").trim();
+          if (q) location.href = pageHref("character", "name=" + encodeURIComponent(q));
+        } }, h("label", { class: "sr-only", for: "trk-entry-q", text: t("tracker.searchLabel") }), field, h("button", { class: "btn btn-primary", type: "submit" }, icon("search"), t("tracker.searchButton"))),
+        mine.length ? h("section", null, h("h2", { text: t("trk.following") }), h("ul", { class: "chips trk-mine" }, mine.map(function (x) {
+          return h("li", null, h("a", { class: "chip", href: pageHref("character", "name=" + encodeURIComponent(x.name) + (x.world ? "&world=" + encodeURIComponent(x.world) : "")) }, x.name));
+        }))) : null,
+        h("p", { class: "trk-actions" }, h("a", { class: "btn btn-small", href: pageHref("directory") }, t("nav.item.trackerDirectory")))));
       return;
     }
     if (!/^[0-9a-f-]{36}$/.test(id)) { clear(root).appendChild(errorBox({ kind: "invalid" })); return; }

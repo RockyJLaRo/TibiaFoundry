@@ -171,10 +171,10 @@
           return { label: S.charLink(e.character), note: e.character.world, value: e.value, text: h("span", { title: S.net(e.value) }, "+" + digitsText(e.value, d)) };
         }) };
       } },
-    kills: { path: function (p) { return "killstats?limit=5&sort=" + (p.week ? "week_killed" : "killed") + (p.week && p.exact ? "&date=" + p.day : ""); },
+    kills: { path: function (p) { return "killstats?limit=5&sort=" + (p.week ? "week_killed" : "killed") + (p.exact && (p.week || p.dated) ? "&date=" + p.day : ""); },
       all: function (p) { return S.pageHref("kills", p.week ? "sort=week_killed" + (p.exact ? "&date=" + p.day : "") : ""); },
       read: function (j, p) { return { key: j.meta.period && j.meta.period.day === p.day ? p.key : null, when: killPeriod(j, p.week), rows: creatureRows(j.data, p.week ? "week_killed" : "day_killed") }; } },
-    deadly: { path: function (p) { return "killstats?limit=10&sort=" + (p.week ? "week_players_killed" : "players_killed") + (p.week && p.exact ? "&date=" + p.day : ""); },
+    deadly: { path: function (p) { return "killstats?limit=10&sort=" + (p.week ? "week_players_killed" : "players_killed") + (p.exact && (p.week || p.dated) ? "&date=" + p.day : ""); },
       all: function (p) { return S.pageHref("kills", "sort=" + (p.week ? "week_players_killed" + (p.exact ? "&date=" + p.day : "") : "players_killed")); },
       read: function (j, p) { return { key: j.meta.period && j.meta.period.day === p.day ? p.key : null, when: killPeriod(j, p.week), rows: creatureRows(j.data, p.week ? "week_players_killed" : "day_players_killed") }; } }
   };
@@ -191,13 +191,13 @@
     names.forEach(function (k) { clear($("[data-top='" + k + "']")).appendChild(h("div", { class: "dash-list-skeleton", "aria-hidden": "true" })); });
     newestKills().then(function (first) {
       if (bar.topToken !== token) return;   // the other period was chosen meanwhile
-      var day = first.meta.period && first.meta.period.day, week = period === "week", w = day && R.fullWeek(day);
+      var newestDay = first.meta.period && first.meta.period.day, day = newestDay && window.TFRecord.sharedDay(newestDay, S.tibiaToday()), week = period === "week", w = day && R.fullWeek(day);
       if (!day) throw S.ApiError("notpublished");
-      var p = { week: week, day: week ? w.to : day, key: week ? w.key : day, exact: !S.isStatic() };
+      var p = { week: week, day: week ? w.to : day, key: week ? w.key : day, exact: !S.isStatic(), dated: day !== newestDay };
       when.textContent = !p.exact ? "" : week ? t("dash.fullWeek", { range: S.spanLabel("week", w.key, first.meta.generated_at) }) : S.dayLong(day);
       names.forEach(function (k) {
         var box = $("[data-top='" + k + "']"), def = TOP[k];
-        (k === "kills" && !week ? Promise.resolve(first) : S.api(def.path(p))).then(function (j) {
+        (k === "kills" && !week && !(p.dated && p.exact) ? Promise.resolve(first) : S.api(def.path(p))).then(function (j) {
           if (bar.topToken !== token) return;
           var r = def.read(j, p);
           clear(box);
@@ -278,6 +278,23 @@
     whenNear(list, function () { near = true; Array.prototype.forEach.call(list.querySelectorAll(".news-teaser"), read); });
   }
 
+  // ---------------------------------------------------------------- the bosses with the best chances today, on the visitor's world (boss-data.js)
+  function loadBosses() {
+    var box = $("[data-bosses-today]"), B = window.TFBossData, E = window.TFBossEngine, world = S.liveWorld(), percent = new Intl.NumberFormat(S.LOCALE, { style: "percent", maximumFractionDigits: 0 });
+    if (!box || !B) return;
+    B.load(world).then(function (w) {
+      var best = window.TFBossRules.picks(w, 6), all = $("[data-bosses-all]");
+      if (best.length < 3) best = best.concat(w.bosses.filter(function (b) { return b.today != null && b.last != null && best.indexOf(b) < 0; }).sort(function (a, b) { return b.today - a.today; }).slice(0, 3 - best.length));   // a day on which hardly any boss stands out
+      if (all) all.href = S.pageHref("bosses", "world=" + S.enc(w.world));
+      $("[data-bosses-when]").textContent = t("dash.bosses.when", { world: w.world, date: S.dateText(E.toIso(w.asOf)) });
+      clear(box).appendChild(h("ol", { class: "dash-bosslist" }, best.map(function (b) {
+        return h("li", null, S.creaturePic(b.name), h("span", null, h("a", { href: S.pageHref("bosses", "boss=" + S.enc(b.name) + "&world=" + S.enc(w.world)), text: b.name }), h("span", { class: "trk-bar-note", text: t("dash.bosses.last", { date: S.day(E.toIso(b.last)) }) })),
+          h("span", null, h("strong", { text: b.today > 0.995 ? ">" + percent.format(0.99) : percent.format(b.today) }), b.lift >= 2 ? h("small", { text: t("dash.bosses.lift", { n: new Intl.NumberFormat(S.LOCALE, { maximumFractionDigits: 1 }).format(b.lift) }) }) : null));
+      })));
+      box.removeAttribute("aria-busy");
+    }).catch(fail(box, function () { clear(box).appendChild(S.loading()); loadBosses(); }));
+  }
+
   boostedFacts();
   newsTeasers();
   whenNear($("[data-players-now]"), loadNow);
@@ -288,6 +305,7 @@
     var shown = FL ? FL.list().map(FL.keyOf).join("|") : "";
     if (FL) FL.onChange(function () { var now = FL.list().map(FL.keyOf).join("|"); if (now !== shown) { shown = now; drawStrip(); } });
     whenNear($("[data-players-history]"), loadHistory);
+    whenNear($("[data-bosses-today]"), loadBosses);
     whenNear($("[data-changes]"), loadChanges);
     whenNear($("[data-top-range]"), loadTop);
   } else document.documentElement.classList.add("no-tracker");

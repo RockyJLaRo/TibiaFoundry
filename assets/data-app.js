@@ -10,6 +10,11 @@
   if (!TF || !API) return;
   var t = TF.t, SITE = TF.site || {}, LOCALE = TF.intl || "en-US";
   var APIcfg = SITE.api || {};
+  /** The formatter for these options, made once (as in stats-core.js): making one takes far longer than using it. */
+  var formatters = Object.create(null);
+  function kept(kind, o) { var key = kind + JSON.stringify(o); return formatters[key] || (formatters[key] = new Intl[kind](LOCALE, o)); }
+  function dates(o) { return kept("DateTimeFormat", o); }
+  function numbers(o) { return kept("NumberFormat", o); }
   var nf = new Intl.NumberFormat(LOCALE);
 
   // ---------------------------------------------------------------- formatting
@@ -22,16 +27,16 @@
   function fmtDate(s, withTime) {
     var d = parseDate(s);
     if (!d) return s || "–";
-    if (/^\d{4}-\d{2}$/.test(s)) return new Intl.DateTimeFormat(LOCALE, { year: "numeric", month: "long", timeZone: "UTC" }).format(d);
+    if (/^\d{4}-\d{2}$/.test(s)) return dates({ year: "numeric", month: "long", timeZone: "UTC" }).format(d);
     var o = withTime ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium", timeZone: "UTC" };
-    return new Intl.DateTimeFormat(LOCALE, o).format(d);
+    return dates(o).format(d);
   }
-  function fmtTime(ms) { return new Intl.DateTimeFormat(LOCALE, { timeStyle: "short" }).format(new Date(ms)); }
+  function fmtTime(ms) { return dates({ timeStyle: "short" }).format(new Date(ms)); }
   // A time today, or date and time for anything older (TibiaData's cached data can be from an earlier day).
   function fmtWhen(ms) {
     var d = new Date(ms), n = new Date();
     var today = d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
-    return today ? fmtTime(ms) : new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" }).format(d);
+    return today ? fmtTime(ms) : dates({ dateStyle: "medium", timeStyle: "short" }).format(d);
   }
   /** Words TibiaData gives in English only, in the page's language (stats-core.js); "release": protected since the world opened. */
   function apiValue(v) { return window.TFStats ? window.TFStats.apiValue(v) : v; }
@@ -59,9 +64,9 @@
     if (Array.isArray(c)) c.forEach(function (x) { append(el, x); });
     else el.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
   }
-  // A visitor who already types the next name while a view loads keeps the field: the view then does not take the focus.
+  // A visitor who already uses a field while a view loads (types, clicks, marks the old name with Ctrl+A) keeps it: the view then does not take the focus.
   var fieldUsed = 0, viewAsked = 0;
-  ["input", "pointerdown", "focusin"].forEach(function (kind) {
+  ["input", "pointerdown", "focusin", "keydown", "select"].forEach(function (kind) {
     document.addEventListener(kind, function (e) { if (e.target && e.target.matches && e.target.matches("input, select, textarea")) fieldUsed = performance.now(); }, true);
   });
   window.addEventListener("hashchange", function () { viewAsked = performance.now(); }, true);
@@ -996,7 +1001,7 @@
   function elements(list) {
     return list && list.length ? h("span", { class: "elements" }, list.map(function (e) { return h("span", { class: "element element-" + String(e).replace(/\W/g, ""), text: element(e) }); })) : null;
   }
-  function perHp(v) { return v == null ? "–" : new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v); }
+  function perHp(v) { return v == null ? "–" : numbers({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v); }
   var recorded = null;   // the recorded facts of all creatures, loaded once per visit
   function creatureFacts() {
     if (!recorded) recorded = fetch(SITE.library).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
@@ -1155,7 +1160,7 @@
   function vocationNames(list) { return (list || []).slice().sort().map(function (v) { return vocationLabel(v.toLowerCase() + "s"); }); }
   /** A duration in seconds, in words: "30 sec", "10 min", "2 hr". */
   function duration(s) {
-    return s == null ? null : LIB.duration(s).map(function (x) { return new Intl.NumberFormat(LOCALE, { style: "unit", unit: x[1], unitDisplay: "short" }).format(x[0]); }).join(" ");
+    return s == null ? null : LIB.duration(s).map(function (x) { return numbers({ style: "unit", unit: x[1], unitDisplay: "short" }).format(x[0]); }).join(" ");
   }
   function manaText(x) { return x.mana == null ? t("js.varies") : num(x.mana); }
   function groupNames(x) { return x.groups.map(function (g) { return t({ attack: "js.groupAttack", healing: "js.groupHealing", support: "js.groupSupport" }[g]); }).join(", "); }

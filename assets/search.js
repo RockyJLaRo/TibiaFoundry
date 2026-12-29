@@ -204,6 +204,8 @@
   }
   /** Names that are spelt nearly like the text ("dragn lord"): [{type, item}], the nearest first; letters: how many may differ (1 to 3 by length). */
   function near(lists, query, max, letters) {
+    var said = mentioned(lists, query, max);
+    if (said.length) return said;
     var q = plain(query), limit = letters || (q.length < 5 ? 1 : q.length < 9 ? 2 : 3), out = [];
     if (q.length < 3) return [];
     var qForms = forms(q);
@@ -215,6 +217,18 @@
       });
     });
     return out.sort(function (a, b) { return a.d - b.d || a.order - b.order || a.item.name.length - b.item.name.length; }).slice(0, max || 6).map(function (x) { return { type: x.type, item: x.item }; });
+  }
+
+  /** Names that stand in a longer text, whole words only: "orshabaal chance", "chance of undead cavebear today", in any language. The longest name wins. */
+  function mentioned(lists, query, max) {
+    var q = " " + plain(query) + " ", out = [], longest = 0;
+    KINDS.forEach(function (type, order) {
+      (lists[type] || []).forEach(function (item) {
+        var most = Object.keys(keysOf(item).exact).reduce(function (n, k) { return k.length > 2 && q.indexOf(" " + k + " ") >= 0 ? Math.max(n, k.length) : n; }, 0);
+        if (most) { out.push({ type: type, item: item, n: most, order: order }); longest = Math.max(longest, most); }
+      });
+    });
+    return out.filter(function (x) { return x.n === longest; }).sort(function (a, b) { return a.order - b.order; }).slice(0, max || 6).map(function (x) { return { type: x.type, item: x.item }; });
   }
 
   // ------------------------------------------------------------------ what there is to find

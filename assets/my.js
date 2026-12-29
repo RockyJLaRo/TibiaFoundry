@@ -275,9 +275,24 @@
       return R.boss(known.name, a[1] && a[1].data, can, current && now.boosted ? S.normName(now.boosted.name) === key : null);
     });
   }
+  /** The Boss Tracker's chance of today on the visitor's world, for a boss it has a number for (boss-data.js); without one the entry stays as it is. */
+  function withChance(f) {
+    var B = window.TFBossData, w = S.liveWorld();
+    if (!B || !TF.site.bossData) return Promise.resolve(f);
+    return queue(function () { return B.file("models.json"); }).then(function (m) {
+      var key = window.TFBossRules.slug(f.name), one = m.bosses[key] ? key : Object.keys(m.bosses).filter(function (k) { return S.normName(m.bosses[k].race || "") === S.normName(f.name); })[0];
+      return one && queue(function () { return B.load(w); }).then(function (x) {
+        var b = x.bosses.filter(function (y) { return y.key === one; })[0];
+        f.tracked = b.name;
+        if (b.today != null) f.chance = { p: b.today, world: x.world, last: b.last == null ? null : window.TFBossEngine.toIso(b.last) };
+      });
+    }).then(function () { return f; }, function () { return f; });
+  }
+  var percent = new Intl.NumberFormat(S.LOCALE, { style: "percent", maximumFractionDigits: 0 });
+  function chanceText(p) { return p < 0.005 ? "<" + percent.format(0.01) : p > 0.995 ? ">" + percent.format(0.99) : percent.format(p); }
   /** Everything known about a followed entry; brief: only what the home page shows (fewer requests). */
   function load(x, brief) {
-    return LOAD[x.kind](x, brief).then(function (f) {
+    return LOAD[x.kind](x, brief).then(function (f) { return f.kind === "creature" ? withChance(f) : f; }).then(function (f) {
       if (f.kind === "character" || f.kind === "guild") FL.update(x, { name: f.name, world: f.world, id: f.id });
       return f;
     });
@@ -289,7 +304,7 @@
     if (x.kind === "character") return id ? S.pageHref("character", "id=" + S.enc(id)) : S.pageHref("hub", "q=" + S.enc(x.name));
     if (x.kind === "guild") return id ? S.pageHref("guilds", "id=" + S.enc(id)) : S.liveHref("guild/" + x.name);
     if (x.kind === "world") return S.liveHref("world/" + x.name);
-    if (x.boss || (f && f.boss)) return S.pageHref("bosses", "boss=" + S.enc(x.name));
+    if (x.boss || (f && (f.boss || f.tracked))) return S.pageHref("bosses", "boss=" + S.enc((f && f.tracked) || x.name));
     return id ? S.liveHref("creature/" + id) : S.pageHref("kills", "race=" + S.enc(x.name.toLowerCase()));
   }
   function picture(x, f) {
@@ -310,6 +325,7 @@
     if (f.kind === "character") return [[t("my.line.level", { n: num(f.level) }), " ", onlineBadge(f.online)], f.yesterday ? t(f.today ? "my.line.xpBoth" : "my.line.xp", { n: big(f.yesterday.xp), today: f.today ? big(f.today.xp) : "" }) : f.today ? t("my.line.xpToday", { n: big(f.today.xp) }) : t("my.line.noXp")];
     if (f.kind === "guild") return [t("my.line.members", { n: num(f.members) }), f.joined == null ? "" : t("my.line.flow", { joined: num(f.joined), left: num(f.left) })];
     if (f.kind === "world") return [f.status === "offline" ? t("my.line.offline") : t("my.line.players", { n: num(f.players) }), usualText(f) || ""];
+    if (f.chance) return [t("my.line.chance", { p: chanceText(f.chance.p), world: f.chance.world }), f.chance.last ? t("my.line.last", { date: S.day(f.chance.last) }) : ""];
     if (f.boss) return [t(f.boosted ? "my.line.boosted" : f.boostable && f.boosted === false ? "my.line.notBoosted" : "my.line.boss"), f.week == null ? "" : t("my.line.week", { n: num(f.week) })];
     return [t(f.boosted ? "my.line.boosted" : f.boosted === false ? "my.line.notBoosted" : "my.line.onlineUnknown"), f.killed == null ? "" : t("my.line.killed", { n: S.compact(f.killed), day: S.day(f.day) })];
   }
@@ -348,6 +364,9 @@
         [t("my.row.record"), f && num(f.record), f && f.recordAt ? S.whenDay(f.recordAt) : null, true]];
     },
     creature: function (f) {
+      if (f && f.chance) return [[t("my.row.chance"), chanceText(f.chance.p), t("my.row.chanceOn", { world: f.chance.world })], [t("my.row.lastRecord"), f.chance.last ? S.day(f.chance.last) : t("my.row.noKill")],
+        [t("my.row.weekKills"), f.boss ? f.week == null ? t("my.unknown") : num(f.week) : f.killed == null ? t("my.unknown") : num(f.killed), f.boss && f.weekWorlds ? t("my.row.weekWorlds", { n: num(f.weekWorlds) }) : null],
+        f.boostable ? [t("my.row.boosted"), t(f.boosted ? "my.row.yes" : f.boosted === false ? "my.row.no" : "my.unknown")] : null].filter(function (r) { return r && (f.boss || r[0] !== t("my.row.weekKills")); });
       if (f && f.boss) return [[t("my.row.weekKills"), f.week == null ? t("my.unknown") : num(f.week), f.weekWorlds ? t("my.row.weekWorlds", { n: num(f.weekWorlds) }) : null],
         [t("my.row.lastKill"), f.lastKill ? S.day(f.lastKill) : t(f.week == null ? "my.unknown" : "my.row.noKill")],
         f.boostable ? [t("my.row.boosted"), t(f.boosted ? "my.row.yes" : f.boosted === false ? "my.row.no" : "my.unknown")] : null].filter(Boolean);

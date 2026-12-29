@@ -1,5 +1,6 @@
 /*
- * Boss Watch (tracker/bosses/): which bosses were not killed on a world for more than a week, which in the last 7 days and which on
+ * The Boss Tracker's view "recent kills" (tracker/bosses/?view=kills), and the switch between its views; chances, boss pages, worlds and accuracy
+ * are boss-tracker.js. Recent kills: which bosses were not killed on a world for more than a week, which in the last 7 days and which on
  * the last reported day (in this order: the first are the ones a hunter looks for), and one boss in detail (?boss=<name>&world=<world>).
  *
  * Sources: the kill statistics of the world as Tibia.com shows them now (TibiaData, one request for every race), the recorded
@@ -285,7 +286,7 @@
     }
     var mineChip = FL ? toggle("mine", t("boss.mine")) : null, boostChip = toggle("boost", t("boss.boostable"));
     var groups = h("div", { class: "chips bw-groups", role: "group", "aria-label": t("boss.groupLabel") });
-    S.add(S.clear(root), [
+    S.add(S.clear(root), [window.TFBossPages.tabs("kills"),
       h("div", { class: "trk-filters" }, worldField(w, function (n) { S.rememberWorld(n); var p = new URLSearchParams(location.search); p.set("world", n); location.search = p.toString(); }),
         h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "bw-q", text: t("boss.search") }), q),
         h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "bw-sort", text: t("js.sortByLabel") }), sort),
@@ -435,6 +436,22 @@
     }, function () { /* the near names are enough */ });
     return box;
   }
+  /** How a boss without a chance is met: players start it, or nobody could confirm how it comes. */
+  function howOther(x) {
+    var c = x[3], d = Math.floor(c / 24), r = Math.round(c - 24 * d);
+    return S.section(t("boss.t.how"), [h("p", { text: t("boss.t.kindText." + x[1]) }), x[2] || c || x[4] || x[5] ? h("dl", { class: "bt-dl" }, x[4] || x[5] ? h("div", null, h("dt", { text: t("boss.t.all.where") }), h("dd", { text: [x[4], x[5]].filter(Boolean).join(", ") })) : null, x[2] ? h("div", null, h("dt", { text: t("boss.t.class.label") }), h("dd", { text: t("boss.t.class." + x[2]) })) : null,
+      c ? h("div", null, h("dt", { text: t("boss.t.cooldown") }), h("dd", { text: c < 1 ? plural("boss.t.minutes", Math.round(c * 60)) : [d ? plural("boss.days", d) : "", r ? plural("boss.t.hours", r) : ""].filter(Boolean).join(", ") })) : null) : null]);
+  }
+  /** The line under the head of a boss's page: the way back, the world, the star, its other pages. */
+  function bossBar(name, w, race, wiki, boosted) {
+    return h("div", { class: "bt-nav" }, h("a", { class: "bt-backlink", href: href("world=" + S.enc(w)) }, S.icon("arrow-left"), " ", t("boss.back")), worldField(w, function (n) { S.rememberWorld(n); location.href = bossHref(name, n); }), star(name),
+      B.norm(boosted.today) === B.norm(name) ? h("span", { class: "badge trk-badge-ok", text: t("boss.boostedToday") }) : null,
+      h("ul", { class: "bw-links" }, h("li", null, h("a", { href: S.pageHref("kills", "race=" + S.enc(race) + "&world=" + S.enc(w)) }, t("boss.killPage"))), h("li", null, ext("https://tibia.fandom.com/wiki/" + S.enc(wiki.replace(/ /g, "_")).replace(/%2C/g, ","), "TibiaWiki"))), window.TFLibraryLink ? window.TFLibraryLink("bosses", name) : null);
+  }
+  function trackedPage(b, w, wrong, boosted, hit) {
+    document.title = b.name + " – " + document.title;
+    S.add(S.clear(root), [bossBar(b.name, w.world, b.race, b.info.wiki || b.name, boosted), wrong].concat(window.TFBossPages.one(b, w, hit && hit.boostable ? boostedSection(b.name, true) : null)));
+  }
   function one(asked) {
     var w = world();
     function part(make, failed) {   // each part loads and fails for itself
@@ -444,19 +461,18 @@
     }
     function load() {
       S.clear(root).appendChild(S.loading());
-      Promise.all([library(), boostedNow(), worldCheck(w, function (n) { return bossHref(asked, n); })]).then(function (a) {
-        var wrong = a[2], key = B.norm(asked), hit = B.rows(a[0].bosses, [], a[1].names).filter(function (r) { return r.key === key; })[0];
-        var back = h("p", { class: "trk-back" }, h("a", { href: href("world=" + S.enc(w)) }, S.icon("arrow-left"), " ", t("boss.back")));
-        if (!hit) { S.clear(root).append(back, S.empty(t("boss.unknown", { name: asked.slice(0, 60) })), unknownBoss(asked, w, a[0].bosses)); return; }
+      var soon = window.TFBossData.soon;   // whether it is boosted, and whether TibiaData knows the world, are not worth a long wait
+      Promise.all([library(), soon(boostedNow(), 2500, { today: "", names: null }), soon(worldCheck(w, function (n) { return bossHref(asked, n); }), 3000, null), window.TFBossData.file("models.json").catch(function () { return null; }), window.TFBossData.load(w).catch(function () { return null; })]).then(function (a) {
+        var wrong = a[2], key = B.norm(asked), hit = B.rows(a[0].bosses, [], a[1].names).filter(function (r) { return r.key === key; })[0], own = window.TFBossRules.slug(asked);
+        var tracked = a[4] && a[4].bosses.filter(function (b) { return b.key === own || B.norm(b.race) === key; })[0], other = a[3] && a[3].others.filter(function (x) { return B.norm(x[0]) === key; })[0];
+        if (tracked) { window.TFBossData.complete(a[4], tracked).then(function () { trackedPage(tracked, a[4], wrong, a[1], hit); }); return; }
+        if (!hit && !other) { S.clear(root).append(h("p", { class: "trk-back" }, h("a", { href: href("world=" + S.enc(w)) }, S.icon("arrow-left"), " ", t("boss.back"))), S.empty(t("boss.unknown", { name: asked.slice(0, 60) })), unknownBoss(asked, w, a[0].bosses)); return; }
+        hit = hit || { name: other[0], key: key, boostable: false };
         document.title = hit.name + " – " + document.title;
+        window.TFBossPages.head(hit.name, other ? [t("boss.t.kind." + other[1]), other[4]].filter(Boolean).join(" · ") : "");
         var never = function () { return S.section(t("boss.onWorld", { world: w }), S.empty(t("boss.neverListed"))); };
-        S.add(S.clear(root), [back, wrong,
-          h("div", { class: "trk-profile-head trk-creature-head bw-head" }, S.creaturePic(hit.name, "xl"), h("div", null, h("div", { class: "bw-title" }, h("h2", { class: "trk-section-title", text: hit.name }), star(hit.name)),
-            B.norm(a[1].today) === key ? h("p", { class: "bw-badges" }, h("span", { class: "badge trk-badge-ok", text: t("boss.boostedToday") })) : null,
-            h("ul", { class: "bw-links" }, h("li", null, h("a", { href: S.pageHref("kills", "race=" + S.enc(hit.name) + (wrong ? "" : "&world=" + S.enc(w))) }, t("boss.killPage"))),
-              h("li", null, ext("https://tibia.fandom.com/wiki/" + S.enc(hit.name.replace(/ /g, "_")).replace(/%2C/g, ","), "TibiaWiki"))))),
-          limits(null),
-          h("div", { class: "trk-filters" }, worldField(w, function (n) { S.rememberWorld(n); location.href = bossHref(hit.name, n); })),
+        S.add(S.clear(root), [bossBar(hit.name, w, hit.name, hit.name, a[1]), wrong,
+          other ? howOther(other) : null, limits(null),
           wrong ? null : part(function () { var x = stored(hit.name, w); return x ? Promise.resolve(worldSection(hit.name, w, x)) : raceApi(hit.name, w).then(function (j) { return worldSection(hit.name, w, keep(hit.name, w, j.data.series)); }); }, never),
           part(function () { return raceApi(hit.name).then(function (j) { return everywhere(hit.name, w, j); }); }, function () { return document.createTextNode(""); }),
           boostedSection(hit.name, hit.boostable),
@@ -469,5 +485,13 @@
   if (S.page !== "tracker-bosses") return;
   if (!S.available()) { S.clear(root).appendChild(S.errorBox({ kind: "unconfigured" })); return; }
   var boss = (params.get("boss") || "").trim();
-  if (boss) one(boss); else list();
+  var view = params.get("view");
+  if (boss) one(boss);
+  else if (view === "week") window.TFBossPages.week();
+  else if (view === "all") window.TFBossPages.all();
+  else if (view === "worlds") window.TFBossPages.worlds();
+  else if (view === "accuracy") window.TFBossPages.accuracy();
+  // The addresses of Boss Watch, as this page was called before, still open what they named.
+  else if (view === "kills" || !view && ["group", "mine", "boost"].some(function (k) { return params.get(k); })) list();
+  else window.TFBossPages.chances();
 })();

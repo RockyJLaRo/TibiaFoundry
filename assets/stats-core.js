@@ -103,7 +103,41 @@
       .sort(function (a, b) { return Date.parse(b) - Date.parse(a); })[0] || null;
   }
 
-  return { shift: shift, dayCount: dayCount, tibiaDay: tibiaDay, saves: saves, values: values, lastDays: lastDays, against: against, current: current, todaySoFar: todaySoFar, lastSeen: lastSeen };
+  /**
+   * The tracker's API names the day of a kill statistics list one day too early: it takes the last whole Tibia day before the reading, but
+   * Tibia.com publishes at about 03:00 (Berlin) what happened since 03:00 the day before (23 of 25 boosted creatures had their most kills on
+   * the label before their day). by: registry.json tracker.killDayOffset, 0 once the API says the right day. The path is asked with the
+   * API's own label, and every day in the answer is moved; the days of a boosted creature are right as they are.
+   */
+  var KILLS = /^(killstats([/?]|$)|history-status)/, ISO = /^\d{4}-\d{2}-\d{2}$/;
+  function killPath(path, by) { return by ? path.replace(/([?&](?:date|from|to)=)(\d{4}-\d{2}-\d{2})/g, function (_, k, d) { return k + shift(d, -by); }) : path; }
+  function killDays(j, by) {
+    function move(x, key) {
+      if (typeof x === "string") return ISO.test(x) ? shift(x, by) : x;
+      if (!x || typeof x !== "object" || key === "boosted_days") return x;
+      if (Array.isArray(x)) return x.map(function (v) { return move(v); });
+      var out = {};
+      Object.keys(x).forEach(function (k) { out[k] = move(x[k], k); });
+      return out;
+    }
+    if (!by || !j || !j.data) return j;
+    var whole = !(j.data.killstats && typeof j.data.killstats === "object"), out = Object.assign({}, j, whole ? { data: move(j.data), meta: move(j.meta) } : { data: Object.assign({}, j.data, { killstats: move(j.data.killstats) }) });
+    if (out.data.boosted_effect && Array.isArray(out.data.series)) out.data.boosted_effect = effect(out.data.series, out.data.boosted_days || []);
+    return out;
+  }
+  /**
+   * The day a list of kills and a list of experience can share: a kill list is published at about 03:00, while the Tibia day of the same
+   * date runs until the server save. Until then the day before is the newest that both know.
+   */
+  function sharedDay(killDay, running) { return killDay < running ? killDay : shift(running, -1); }
+  /** Average kills on boosted and on other days, from the days as they are named now. */
+  function effect(series, boosted) {
+    var known = series.filter(function (d) { return isNum(d.killed); }), on = known.filter(function (d) { return boosted.indexOf(d.day) >= 0; }), off = known.filter(function (d) { return boosted.indexOf(d.day) < 0; });
+    function avg(list) { return Math.round(list.reduce(function (a, d) { return a + d.killed; }, 0) / list.length * 10) / 10; }
+    return on.length && off.length ? { calculated: true, boosted_days: on.length, other_days: off.length, avg_killed_boosted: avg(on), avg_killed_other: avg(off) } : null;
+  }
+
+  return { sharedDay: sharedDay, KILLS: KILLS, killPath: killPath, killDays: killDays, shift: shift, dayCount: dayCount, tibiaDay: tibiaDay, saves: saves, values: values, lastDays: lastDays, against: against, current: current, todaySoFar: todaySoFar, lastSeen: lastSeen };
 });
 
 /*
@@ -122,10 +156,15 @@
   if (!TF) return;
   var t = TF.t, SITE = TF.site || {}, LOCALE = TF.intl || "en-US";
   var CFG = SITE.tracker || {};
+  /** The formatter for these options, made once: making one takes a hundred times as long as using it, and a table can have a thousand dates. */
+  var formatters = Object.create(null);
+  function kept(kind, o) { var key = kind + JSON.stringify(o); return formatters[key] || (formatters[key] = new Intl[kind](LOCALE, o)); }
+  function dates(o) { return kept("DateTimeFormat", o); }
+  function numbers(o) { return kept("NumberFormat", o); }
   var nf = new Intl.NumberFormat(LOCALE);
-  var signed = new Intl.NumberFormat(LOCALE, { signDisplay: "exceptZero" });
-  var pct = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 1 });
-  var signedPct = new Intl.NumberFormat(LOCALE, { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 1 });
+  var signed = numbers({ signDisplay: "exceptZero" });
+  var pct = numbers({ style: "percent", maximumFractionDigits: 1 });
+  var signedPct = numbers({ style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 1 });
   var root = document.getElementById("tracker-app");   // the tracker pages; elsewhere only window.TFTracker is set up
   var page = document.body.getAttribute("data-page");
   var params = new URLSearchParams(location.search);
@@ -251,21 +290,21 @@
   function when(iso) {
     if (!iso) return "–";
     var d = new Date(iso);
-    return isNaN(d) ? "–" : new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" }).format(d);
+    return isNaN(d) ? "–" : dates({ dateStyle: "medium", timeStyle: "short" }).format(d);
   }
   function day(s) {
     if (!s) return "–";
     var d = new Date(s + "T12:00:00Z");
-    return new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", timeZone: "UTC" }).format(d);
+    return dates({ day: "numeric", month: "short", timeZone: "UTC" }).format(d);
   }
   function dayLong(s) {
     if (!s) return "";
-    return new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(s + "T12:00:00Z"));
+    return dates({ weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(s + "T12:00:00Z"));
   }
   /** A date as Tibia.com gives it ("1997-01" or "2017-08-29"), shown like the Tibia data views show it; anything else as is. */
   function calDate(s) {
-    if (/^\d{4}-\d{2}$/.test(s || "")) return new Intl.DateTimeFormat(LOCALE, { year: "numeric", month: "long", timeZone: "UTC" }).format(new Date(s + "-01T12:00:00Z"));
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(s + "T12:00:00Z"));
+    if (/^\d{4}-\d{2}$/.test(s || "")) return dates({ year: "numeric", month: "long", timeZone: "UTC" }).format(new Date(s + "-01T12:00:00Z"));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return dates({ dateStyle: "medium", timeZone: "UTC" }).format(new Date(s + "T12:00:00Z"));
     return s || "–";
   }
   function hours(sec) { return sec == null ? "–" : t("trk.hours", { n: (Math.round(sec / 360) / 10).toLocaleString(LOCALE) }); }
@@ -279,13 +318,18 @@
     if (!a) return t("trk.atOrBefore", { time: when(b) });
     if (!b) return t("trk.atOrAfter", { time: when(a) });
     // "Dec 26, 2026, 6:20 – 8:20 PM": what both ends share is written once.
-    var x = new Date(a), y = new Date(b), f = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" });
+    var x = new Date(a), y = new Date(b), f = dates({ dateStyle: "medium", timeStyle: "short" });
     return f.formatRange && x <= y ? f.formatRange(x, y) : t("trk.between", { from: when(a), to: when(b) });
   }
 
   // ---------------------------------------------------------------- API
   function ApiError(kind, status) { var e = new Error(kind); e.kind = kind; e.status = status; return e; }
   function api(path) {
+    var by = CFG.killDayOffset || 0;
+    if (!by || !window.TFRecord.KILLS.test(path)) return ask(path);
+    return ask(window.TFRecord.killPath(path, by)).then(function (j) { return window.TFRecord.killDays(j, by); });
+  }
+  function ask(path) {
     if (isStatic()) return staticApi(path);
     if (!API) return SOURCE === "hybrid" && STATIC ? fallBack(path) : Promise.reject(ApiError("unconfigured"));
     return getJson(API + path).then(envelope).catch(function (e) {
@@ -788,7 +832,7 @@
       if (span / ms <= count) { step = s; break; }
     }
     var tz = utc ? "UTC" : undefined, out = [];
-    var f = function (o) { return new Intl.DateTimeFormat(LOCALE, Object.assign({ timeZone: tz }, o)); };
+    var f = function (o) { return dates(Object.assign({ timeZone: tz }, o)); };
     var fHour = f({ hour: "numeric", minute: "2-digit" }), fDay = f({ day: "numeric", month: "short" }), fMonth = f({ month: "short" }), fMonthYear = f({ month: "short", year: "numeric" }), fYear = f({ year: "numeric" });
     var d0 = new Date(t0), part = function (d, k) { return utc ? d["getUTC" + k]() : d["get" + k](); };
     var mk = function (y, mo, da, hh) { return utc ? Date.UTC(y, mo, da, hh || 0) : new Date(y, mo, da, hh || 0).getTime(); };
@@ -1086,16 +1130,16 @@
   /** What is left of an auction ("3 days", "5 hours") in the page's language. */
   function timeLeft(s) {
     var m = /^(\d+)\s+(day|hour|minute)s?$/.exec(String(s || "").trim());
-    try { return m ? new Intl.NumberFormat(LOCALE, { style: "unit", unit: m[2], unitDisplay: "long" }).format(+m[1]) : apiValue(s); } catch (e) { return apiValue(s); }
+    try { return m ? numbers({ style: "unit", unit: m[2], unitDisplay: "long" }).format(+m[1]) : apiValue(s); } catch (e) { return apiValue(s); }
   }
   /** A vocation with the weapon that stands for it. */
   function vocation(name) { return name === "None" ? t("js.noVocation") : name ? withPic(window.TFPictures ? window.TFPictures.vocation(name) : null, name) : "–"; }
   /** The plural form of a count in the page's language: keys like "trk.assistsN.one". */
-  function plural(n) { return window.Intl && Intl.PluralRules ? new Intl.PluralRules(LOCALE).select(n) : n === 1 ? "one" : "other"; }
-  function compact(v) { return new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFractionDigits: 1 }).format(v); }
-  function whenDay(iso) { var d = new Date(iso); return iso && !isNaN(d) ? new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium" }).format(d) : "–"; }
-  function whenShort(iso) { var d = new Date(iso); return isNaN(d) ? "–" : new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d); }
-  function clock(iso) { var d = new Date(iso); return isNaN(d) ? "–" : new Intl.DateTimeFormat(LOCALE, { hour: "numeric", minute: "2-digit" }).format(d); }
+  function plural(n) { return window.Intl && Intl.PluralRules ? kept("PluralRules", {}).select(n) : n === 1 ? "one" : "other"; }
+  function compact(v) { return numbers({ notation: "compact", maximumFractionDigits: 1 }).format(v); }
+  function whenDay(iso) { var d = new Date(iso); return iso && !isNaN(d) ? dates({ dateStyle: "medium" }).format(d) : "–"; }
+  function whenShort(iso) { var d = new Date(iso); return isNaN(d) ? "–" : dates({ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d); }
+  function clock(iso) { var d = new Date(iso); return isNaN(d) ? "–" : dates({ hour: "numeric", minute: "2-digit" }).format(d); }
   /** A moment known to lie between two checks: the middle of a window of at most 20 minutes ("Dec 26, 6:20 PM"), else both ends. sameDay: the
    *  moment before it in the same line; only the clock time is shown when both fall on one day. */
   function aboutTime(a, b, sameDay) {
@@ -1104,13 +1148,13 @@
     var mid = new Date((x + y) / 2);
     return sameDay && new Date(sameDay).toDateString() === mid.toDateString() ? clock(mid) : whenShort(mid);
   }
-  function one(v) { return v == null ? "–" : new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 }).format(v); }
+  function one(v) { return v == null ? "–" : numbers({ maximumFractionDigits: 1 }).format(v); }
   function dateText(s) {
     if (!s) return "–";
-    return new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(s + "T12:00:00Z"));
+    return dates({ day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(s + "T12:00:00Z"));
   }
   function weekdayNames() {
-    var f = new Intl.DateTimeFormat(LOCALE, { weekday: "short", timeZone: "UTC" }), out = [];
+    var f = dates({ weekday: "short", timeZone: "UTC" }), out = [];
     for (var i = 0; i < 7; i++) out.push(f.format(new Date(Date.UTC(2026, 10, 23 + i))));   // 2026-11-23 is a Monday
     return out;
   }
@@ -1159,7 +1203,7 @@
     var s = window.TFInsights ? window.TFInsights.periodSpan(type, key, computedAt) : null;
     if (!s) return key || "–";
     if (s.from === s.to) return dayLong(s.from);
-    var end = s.last || s.to, f = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }), a = new Date(s.from + "T12:00:00Z"), b = new Date(end + "T12:00:00Z");
+    var end = s.last || s.to, f = dates({ day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }), a = new Date(s.from + "T12:00:00Z"), b = new Date(end + "T12:00:00Z");
     var text = s.from === end ? f.format(a) : f.formatRange ? f.formatRange(a, b) : f.format(a) + " – " + f.format(b);
     return s.complete ? text : t("trk.stillRunning." + (type === "month" ? "month" : "week"), { range: text });
   }
