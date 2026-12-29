@@ -1,13 +1,13 @@
 /*
  * The rules of the data views (tibia/): which creatures and spells match, and in what order; who can share experience on a
  * world; what a guild's members add up to. Pure functions, tested in tests/unit/library.test.mjs. The rows join TibiaData's current creature list with the recorded facts of
- * src/library/creatures.json (hit points, experience, resistances, loot), because the API gives those one creature at a time.
+ * src/library/creatures.json (hit points, experience, resistances, loot; kills a day from kills.json), because the API gives those one creature at a time.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.TFLibrary = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  var ELEMENTS = ["physical", "fire", "earth", "energy", "ice", "holy", "death", "agony"], SORTS = ["name", "xp", "hp", "ratio"];
+  var ELEMENTS = ["physical", "fire", "earth", "energy", "ice", "holy", "death", "agony"], SORTS = ["name", "xp", "hp", "ratio", "day"];
   var ENTITIES = { "&#39;": "'", "&quot;": "\"", "&amp;": "&", "&lt;": "<", "&gt;": ">" };
 
   /**
@@ -36,7 +36,7 @@
     (recorded || []).forEach(function (c) { facts[c.race] = c; });
     return (live || []).filter(function (x) { return x && x.name && x.race; }).map(function (x) {
       var f = facts[x.race] || null;
-      return { name: x.name, race: x.race, image: x.image_url, known: !!f, hp: f ? f.hp : null, xp: f ? f.xp : null, ratio: ratio(f),
+      return { name: x.name, race: x.race, image: x.image_url, known: !!f, hp: f ? f.hp : null, xp: f ? f.xp : null, ratio: ratio(f), day: f && f.day != null ? f.day : null,
         weak: (f && f.weak) || [], strong: (f && f.strong) || [], immune: (f && f.immune) || [], loot: (f && f.loot) || [] };
     });
   }

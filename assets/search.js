@@ -2,7 +2,7 @@
  * Global Tibia search (the header of every page, after tibiadata.js). The types come from registry.json "search"
  * (TF_SITE.search); the first one, "all", looks everywhere at once and shows what it finds grouped by kind:
  *
- * * worlds from TibiaData's list; creatures, bosses, items, spells and houses from assets/search.json (build_site.py
+ * * worlds from TibiaData's list; creatures, bosses, items, spells, houses, NPCs, towns and areas (kind "place") from assets/search.json (build_site.py
  *   search_index), loaded once when the field is first used; the pages of this site from the menu drawer, by their label there and
  *   the other names in data-find (the English label, registry.json "find");
  * * characters and guilds by the beginning of their name from the tracker API (TF_SITE.find.api), from 3 letters, when typing
@@ -122,7 +122,7 @@
   }
   // Which kind is meant when names fit equally well: "demon" is the creature, not the character of that name. Guilds and characters
   // come last: anybody can have any name, and their answers arrive after the rest, below what is already on screen.
-  var KINDS = ["world", "creature", "boss", "spell", "item", "page", "house", "guild", "character"];
+  var KINDS = ["world", "creature", "boss", "spell", "item", "page", "house", "place", "guild", "character"];
   function person(type) { return type === "guild" || type === "character"; }
   /**
    * One search over lists of every kind: [{type, items, total, rank}], the group with the best match first, guilds and characters after
@@ -141,7 +141,8 @@
     var g = groups(lists, text, 1).filter(function (x) { return x.rank === 0 && pass(x.type); })[0];
     return g ? { type: g.type, item: g.items[0] } : null;
   }
-  function thing(type) { return !person(type); }
+  // NPCs, towns and areas have names that players and guilds bear as well: they open only when nobody else is meant.
+  function thing(type) { return !person(type) && type !== "place"; }
   /**
    * What Enter opens for a text typed into the search over everything: {type, item}, or null when that is not clear and the list of
    * finds stays open. One rule for all pages (examples: tests/unit/search.test.mjs):
@@ -154,7 +155,9 @@
    *    for a letter or two ("red ros" is the item red rose or the guild Red Rose). Houses, named with everyday words, count only when
    *    nothing else fits as well ("loot" is the Loot Splitter, not Loot Lane 1);
    * 4. the only guild or character that begins with the text, if no more than those two letters are missing;
-   * 5. nothing fits and no name is just one letter off: the character of this name, whom the tracker may not know yet.
+   * 5. an NPC, a town or an area of exactly this name when 1 and 2 found nothing ("thais", "captain bluebear"), or the only one that begins with
+   *    the text when nothing else fits;
+   * 6. nothing fits and no name is just one letter off: the character of this name, whom the tracker may not know yet.
    *
    * So a text never opens a stranger whose name only happens to begin with it ("loot": not Looting Brothers).
    */
@@ -164,11 +167,13 @@
     var exact = named(lists, text, thing);
     if (exact) return exact.type === "item" && named(lists, text, function (type) { return type === "guild"; }) ? null : exact;
     KINDS.forEach(function (type) {
-      ranked(lists[type], text, person(type)).forEach(function (x) { (person(type) ? people : hits).push({ type: type, item: x.item, rank: x.rank }); });
+      if (type !== "place") ranked(lists[type], text, person(type)).forEach(function (x) { (person(type) ? people : hits).push({ type: type, item: x.item, rank: x.rank }); });
     });
     var rankOfBest = hits.reduce(function (low, x) { return Math.min(low, x.rank); }, 9);
     var someone = named(lists, text, person);
     if (someone) return rankOfBest > 1 ? someone : null;
+    var spot = named(lists, text, function (type) { return type === "place"; });
+    if (spot) return spot;
     var nearly = people.filter(function (x) { var k = keysOf(x.item)[0]; return q.length >= 5 && k.indexOf(q) === 0 && k.length - q.length <= 2; });
     if (rankOfBest <= 2) {
       hits = hits.filter(function (x) { return x.rank === rankOfBest; });
@@ -181,8 +186,10 @@
       return hits.every(function (x) { return x === first || keysOf(x.item).some(function (k) { return starts.some(function (s) { return s.length >= q.length && k.indexOf(s) === 0; }); }); }) ? first : null;
     }
     if (hits.length) return null;
+    var spots = ranked(lists.place, text).filter(function (x) { return x.rank <= 1; });
+    if (spots.length && !people.length) return spots.length === 1 ? { type: "place", item: spots[0].item } : null;
     if (people.length) return people.length === 1 && nearly.length === 1 ? people[0] : null;
-    return nameLike(text) && !near(lists, text, 1, 1).length ? { type: "character", item: { q: clean(text) } } : null;
+    return nameLike(text) && !near(Object.assign({}, lists, { place: [] }), text, 1, 1).length ? { type: "character", item: { q: clean(text) } } : null;
   }
   /** Letters to change to get from one word to the other (a swap of two neighbours counts as one), or more than limit. */
   function distance(a, b, limit) {
@@ -254,7 +261,8 @@
       boss: (d.bosses || []).map(function (x) { return { name: x[0], alt: words(x[1]), pic: pics("creatures", x[1]) }; }),
       item: (d.items || []).map(function (x) { return { name: x[0], alt: words(x[1]), pic: pics("items", x[1]), n: x[2] }; }),
       spell: (d.spells || []).map(function (x) { return { name: x[0], id: x[3] === 0 ? "" : x[1], words: x[2], image: x[3] === 0 ? "" : "https://static.tibia.com/images/library/" + x[1] + ".png" }; }),
-      house: houses
+      house: houses,
+      place: (d.places || []).map(function (x) { return { name: x[0], at: x[1] ? [x[1], x[2], x[3]] : null, npc: !!x[4], area: (d.areas || [])[x[5]] || "" }; })
     };
   }
   var SMALL = /^(of|the|and|in|on|to|from|with|a|an|for)$/i;
@@ -318,6 +326,7 @@
     if (type === "page") return item.href || "";
     if (type === "wiki") return "https://tibia.fandom.com/wiki/Special:Search?query=" + encodeURIComponent(clean(item.q));
     var name = clean(item.q != null ? item.q : item.name);
+    if (type === "place") return find.map ? find.map + (item.at ? "#" + item.at.join(",") + ":2" : name ? "?find=" + encodeURIComponent(name) : "") : "";
     if (type === "boss" && name && trackerPath("bosses")) return trackerHref("bosses", "boss=" + encodeURIComponent(name));
     if (type === "boss" && name && trackerPath("kills")) return trackerHref("kills", "race=" + encodeURIComponent(name.toLowerCase()));
     if (type === "creature" && name && (item.kills || item.id === "kills") && trackerPath("kills")) return trackerHref("kills", "race=" + encodeURIComponent(name.toLowerCase()));
@@ -566,6 +575,7 @@
       if (o.type === "guild") return [x.members ? t("js.searchBox.members." + rules.select(x.members), { n: nf.format(x.members) }) : "", x.world].filter(Boolean).join(" · ");
       if (o.type === "creature") return x.hp ? t("js.finder.hpXp", { hp: nf.format(x.hp), xp: nf.format(x.xp) }) : t("js.searchBox.killsOnly");
       if (o.type === "item") return t("js.searchBox.drops." + rules.select(x.n), { n: nf.format(x.n) });
+      if (o.type === "place") return [x.npc ? "NPC" : "", x.area].filter(Boolean).join(" · ") || t("js.searchBox.group.place");
       if (o.type === "house") return x.town ? x.town + " · " + rememberedWorld() : t("js.toolHouses");
       if (o.type === "boss") return type() === "creature" ? typeLabel("boss") : "";
       return o.type === "spell" ? x.words : "";
@@ -585,7 +595,7 @@
     /** The lists as they are now, for groups() and near(). */
     function lists() {
       var n = names.items || {}, out = {}, k = type();
-      ["creature", "boss", "item", "spell", "house"].forEach(function (x) { if (k === ALL || k === x || (k === "creature" && x === "boss")) out[x] = n[x]; });
+      ["creature", "boss", "item", "spell", "house", "place"].forEach(function (x) { if (k === ALL || k === x || (k === "creature" && x === "boss")) out[x] = n[x]; });
       if (wants("world")) out.world = worlds.items;
       if (k === ALL) out.page = pageItems();
       if (wants("character")) out.character = remote.character;
@@ -752,6 +762,7 @@
         if (hit) { finish(hit.type, hit.item); return; }
         if (kind === ALL || kind === "house") { letChoose(text); return; }
         close();
+        if (kind === "place") { go(hrefFor(kind, { q: text })); return; }
         go((sitePaths.tibiaHash || "") + (kind === "item" ? routeFor(kind, text) : listRoute(kind, text)));
       });
     }

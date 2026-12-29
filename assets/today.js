@@ -23,7 +23,17 @@
     var now = Date.now();
     var at = F.FORMULAS.nextServerSave({ now: now }).at;
     var minutes = Math.ceil((at - now) / 60000);   // whole minutes left, counted up so that 0:00 means "now"
-    rashid.textContent = TOWNS[F.FORMULAS.rashid({ now: now }).town];
+    var town = F.FORMULAS.rashid({ now: now }).town, spot = (TF.site.rashid || {})[town];
+    if (rashid.dataset.town !== town) {   // the town, leading to the spot on the map
+      rashid.dataset.town = town;
+      rashid.textContent = spot ? "" : TOWNS[town];
+      if (spot) {
+        var link = document.createElement("a");
+        link.href = TF.site.paths.map + "#" + spot.slice(0, 3).join(",") + ":2";
+        link.textContent = TOWNS[town];
+        rashid.appendChild(link);
+      }
+    }
     var time = document.createElement("time");
     time.setAttribute("datetime", "PT" + Math.floor(minutes / 60) + "H" + (minutes % 60) + "M");
     time.textContent = TF.t("home.today.countdown", { hm: Math.floor(minutes / 60) + ":" + ("0" + (minutes % 60)).slice(-2) });

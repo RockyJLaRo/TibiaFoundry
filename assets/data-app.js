@@ -925,7 +925,7 @@
       return [
         h("div", { class: "view-head" }, h("div", null, h("h2", { class: "view-title", text: x.name }),
           h("p", { class: "subtitle" }, x.town + " · ", link("world/" + x.world, x.world))),
-          h("div", { class: "head-actions" }, copyButton(x.name, t("js.copyName")), copyButton(String(x.houseid), t("js.copyId")))),
+          h("div", { class: "head-actions" }, copyButton(x.name, t("js.copyName")), copyButton(String(x.houseid), t("js.copyId")), h("a", { class: "btn btn-small", href: SITE.paths.map + "?house=" + encodeURIComponent(x.houseid) }, t("js.onMap")))),
         viewSwitch(tracked() ? TFTracker.links.house(x.world || p.world, x.houseid) : null),
         h("div", { class: "split" }, img(x.img, t("js.houseImage", { name: x.name }), "house-img"),
           dl([[t("js.houseId"), String(x.houseid)], [t("js.type"), x.type === "guildhall" ? t("js.guildhall") : t("js.house")], [t("js.size"), t("js.sqm", { n: num(x.size) })],
@@ -1037,9 +1037,11 @@
         changed();
       } });
     }));
+    function kills(n) { return n >= 9.95 ? num(Math.round(n)) : n.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
     function card(x) {
       return h("li", null, h("a", { class: "mini-card", href: route("creature/" + x.race) }, creaturePic(x.name, "lg", x.image), h("span", { class: "card-name", text: x.name }),
         x.known ? h("span", { class: "card-facts", text: t("js.finder.hpXp", { hp: num(x.hp), xp: num(x.xp) }) }) : null,
+        choice.sort === "day" && x.day != null ? h("span", { class: "card-facts", text: t("js.finder.dayN", { n: kills(x.day) }) }) : null,
         choice.sort === "ratio" && x.ratio != null ? h("span", { class: "card-facts", text: t("js.finder.ratioN", { n: perHp(x.ratio) }) }) : null));
     }
     function asTable(list) {
@@ -1047,6 +1049,7 @@
         { key: "name", label: t("js.creature"), type: "text", render: function (x) { return withPic(creaturePic(x.name, "", x.image), link("creature/" + x.race, x.name)); } },
         { key: "hp", label: t("js.hitpoints"), num: true }, { key: "xp", label: t("js.experience"), num: true },
         { key: "ratio", label: t("js.finder.ratio"), num: true, render: function (x) { return perHp(x.ratio); }, wiki: function (x) { return x.ratio == null ? "" : perHp(x.ratio); } },
+        { key: "day", label: t("js.finder.day"), num: true, render: function (x) { return x.day == null ? "" : kills(x.day); }, wiki: function (x) { return x.day == null ? "" : kills(x.day); } },
         { key: "weak", label: t("js.weak"), get: function (x) { return x.weak.map(element).join(", "); }, render: function (x) { return elements(x.weak); } },
         { key: "immune", label: t("js.immune"), get: function (x) { return x.immune.map(element).join(", "); }, render: function (x) { return elements(x.immune); } }], rows: list });
     }

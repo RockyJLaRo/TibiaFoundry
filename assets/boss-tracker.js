@@ -91,7 +91,7 @@
   }
   function textLine(b, p) { return brief(p) + "  " + b.name + (b.info.place ? " (" + b.info.place + ")" : ""); }
   function csvButton(name, rows) { return h("button", { type: "button", class: "btn btn-small", onclick: function () { download(name, rows()); } }, t("boss.t.csv")); }
-  function map(at) { return "https://tibiamaps.io/map#" + at.join(",") + ":2"; }
+  function map(at) { return window.TF.site.paths.map + "#" + at.join(",") + ":2&layers=bosses,services,ways,notes,names,ground"; }
   function ext(address, text) { return h("a", { href: address, target: "_blank", rel: "noopener noreferrer" }, text, h("span", { class: "sr-only", text: " " + t("js.newTab") })); }
 
   // ---------------------------------------------------------------- the frame: views, world, how new the data is
@@ -100,7 +100,7 @@
     var w = params.get("world") || "", nav = h("nav", { class: "bt-tabs", "aria-label": t("boss.t.tab.label") }, TABS.map(function (x) {
       var q = (x[0] ? "view=" + x[0] : "") + (w ? (x[0] ? "&" : "") + "world=" + S.enc(w) : "");
       return h("a", { href: href(q), "aria-current": x[0] === current ? "page" : null, text: t(x[1]) });
-    }));
+    }), window.TF.site.paths.map ? h("a", { href: window.TF.site.paths.map + "#32800,32000,7:0.5&layers=bosses,services,names,ground" }, S.icon("map-pin"), t("boss.t.tab.map")) : null);
     setTimeout(function () { var on = nav.querySelector("[aria-current]"); if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - 48; }, 0);   // on a phone the current view may stand outside
     return nav;
   }
@@ -545,7 +545,7 @@
     function near(x) { return b.model && b.model.host === x || x.model && x.model.host === b ? 0 : 1; }   // the boss it comes with, first
     kin.sort(function (x, y) { return near(x) - near(y); });
     if (i.class) facts.push([t("boss.t.class.label"), t("boss.t.class." + i.class)]);
-    if (i.place) facts.push([t("boss.t.place"), i.at ? h("span", null, i.place + " (", ext(map(i.at[0]), t("boss.t.map")), ")") : i.place]);
+    if (i.place) facts.push([t("boss.t.place"), i.at ? h("span", null, i.place + " (", h("a", { href: map(i.at[0]), text: t("boss.t.map") }), ")") : i.place]);
     if (b.kind === "raid" || b.kind === "spots") facts.push([t("boss.t.announced.label"), t(i.announced ? "boss.t.announced.yes" : "boss.t.announced.no")]);
     if (i.stay) facts.push([t("boss.t.stay"), plural("boss.t.hours", i.stay)]);
     if (i.cooldown) facts.push([t("boss.t.cooldown"), hours(i.cooldown)]);
@@ -615,7 +615,7 @@
         m.marks.map(function (x) { return h("span", { class: "bt-spot", style: "left:" + x.x.toFixed(1) + "%;top:" + x.y.toFixed(1) + "%", "aria-hidden": "true" }, many ? h("b", { text: num(x.n) }) : null); })),
         h("figcaption", null, m.marks.map(function (x) {
           var z = x.at[2];
-          return h("span", null, ext(map(x.at), many ? t("boss.t.mapN", { n: num(x.n) }) : t("boss.t.mapOpen")), z === 7 ? null : " · " + plural(z > 7 ? "boss.t.floorsDown" : "boss.t.floorsUp", Math.abs(z - 7)));
+          return h("span", null, h("a", { href: map(x.at), text: many ? t("boss.t.mapN", { n: num(x.n) }) : t("boss.t.mapOpen") }), z === 7 ? null : " · " + plural(z > 7 ? "boss.t.floorsDown" : "boss.t.floorsUp", Math.abs(z - 7)));
         })));
     }));
   }
