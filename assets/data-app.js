@@ -100,7 +100,7 @@
   /** Key figures: [label, value, note]. */
   function statTiles(list) {
     return h("dl", { class: "stat-tiles" }, list.filter(function (x) { return x && x[1] != null && x[1] !== ""; }).map(function (x) {
-      return h("div", { class: "stat-tile" }, h("dt", { text: x[0] }), h("dd", null, x[1]), x[2] ? h("p", { class: "stat-tile-note" }, x[2]) : null);
+      return h("div", { class: "stat-tile" }, h("dt", { text: x[0] }), h("dd", null, x[1]), x[2] ? h("dd", { class: "stat-tile-note" }, x[2]) : null);
     }));
   }
   /** A guild's logo on a plate of middle brightness: many logos are plain white or plain black. */
@@ -312,7 +312,7 @@
     if (opts.controls) wrap.appendChild(opts.controls);
     wrap.appendChild(bar);
     wrap.appendChild(count);
-    wrap.appendChild(h("div", { class: "table-scroll" + (all.length > 25 ? " tall" : ""), tabindex: "0", role: "region", "aria-label": opts.caption || t("js.table") }, tableEl));
+    wrap.appendChild(h("div", { class: "table-scroll" + (all.length > 25 ? " tall" : ""), tabindex: "0", role: "region", "aria-label": (opts.caption ? opts.caption + ", " : "") + t("js.table") }, tableEl));
     wrap.appendChild(more);
     head(); draw();
     wrap.setFilter = function (fn) { extraFilter = fn; shown = pageSize; draw(); };
@@ -793,7 +793,7 @@
       function list(items) {
         return table({ caption: t("js.toolGuilds"), sort: "name", filterPlaceholder: t("js.findGuild"), pageSize: phone() ? 20 : 100, nothing: function (text) { return nearPeople("guild", text); }, columns: [
           { key: "name", label: t("js.guild"), phone: "main", render: function (x) { return h("span", { class: "with-pic" }, logo(x.logo_url), link("guild/" + x.name, x.name)); } },
-          { key: "description", label: t("js.description"), phone: "line", render: function (x) { return x.description ? h("span", { class: "clamp", text: x.description }) : null; } }], rows: items || [] });
+          { key: "description", label: t("js.description"), phone: "line", render: function (x) { return x.description ? h("span", { class: "clamp", text: x.description.replace(/\s+/g, " ") }) : null; } }], rows: items || [] });
       }
       return [h("h2", { class: "view-title", text: t("js.guildsOf", { world: g.world }) }), viewSwitch(tracked() ? TFTracker.links.guilds(g.world) : null), worldBar(g.world, "guilds"), controls,
         section(t("js.activeGuilds", { n: num((g.active || []).length) }), (g.active || []).length ? list(g.active) : empty()),

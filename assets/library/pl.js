@@ -372,7 +372,7 @@ window.TF_LIBRARY = {"lang":"pl-PL","api":"https://api.tibiadata.com/v5/","site"
       });
     };
     var note = function (el, text) {
-      var p = el.querySelector("p") || el.appendChild(doc.createElement("p"));
+      var p = el.querySelector(".stat-tile-note") || el.appendChild(doc.createElement("dd"));
       p.className = "stat-tile-note"; p.textContent = text;
     };
     try { kept = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { /* storage blocked */ }

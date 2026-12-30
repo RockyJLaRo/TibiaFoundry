@@ -44,7 +44,7 @@
   try { var th = localStorage.getItem('tf-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch (e) {}
 
 </script>
-<link rel="stylesheet" href="../../assets/site.css?v=6e21ecc027">
+<link rel="stylesheet" href="../../assets/site.css?v=99bc406f66">
 
 <!-- Google tag (gtag.js). Visitors can turn statistics off on the Legal page (stored as tf-analytics=off); a browser's
      Global Privacy Control signal turns them off too. Disclosed on the Legal page under "Privacy and statistics". -->
@@ -142,7 +142,7 @@
     <div class="wrap">
       <!-- The global Tibia search (src/js/search.js, types from registry.json "search"). Without JavaScript it is a plain
            character search (GET tibia/?character=): the type picker is hidden then, and it has no name. -->
-      <form class="header-search search-row" role="search" action="../../es/tibia/" data-global-search>
+      <form class="header-search search-row" role="search" aria-label="Buscar un personaje de Tibia" action="../../es/tibia/" data-global-search>
         <label class="sr-only" for="tf-search-type">Tipo de búsqueda</label>
         <select class="input search-type" id="tf-search-type" data-search-type>
           <option value="all">Todo</option>
@@ -169,7 +169,7 @@
     </div>
   </div>
   <div class="wrap header-bar">
-    <a class="brand" href="../../es/" aria-label="Inicio de Tibia Foundry">
+    <a class="brand" href="../../es/" title="Inicio de Tibia Foundry">
       <img class="brand-mark" src="../../img/logo.png" alt="" width="32" height="32">
       <span class="brand-name">Tibia Foundry</span><span class="brand-version">9.1</span>
     </a>
@@ -259,7 +259,7 @@
     </nav>
     <div class="header-tools">
       <div class="lang" id="lang">
-        <button type="button" class="icon-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="Idioma: español. Elegir otro idioma">
+        <button type="button" class="icon-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="ES, Idioma: español. Elegir otro idioma">
           <svg class="ic" aria-hidden="true"><use href="#i-languages"/></svg><span>ES</span>
         </button>
         <ul class="lang-menu" id="lang-menu" hidden aria-label="Idioma">
@@ -472,7 +472,7 @@
 <section class="band band-alt" id="publishing" aria-labelledby="publishing-title">
   <div class="wrap">
     <div class="section-head"><div><h2 id="publishing-title">Las reglas de tu sitio, no las nuestras</h2><p>Cada fansite, wiki y CMS quiere sus imágenes de una forma distinta. Cada perfil describe un sitio, así que nada se fuerza al formato de otro. Los perfiles incluidos son puntos de partida que puedes editar.</p></div></div>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Las reglas de tu sitio, no las nuestras">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Las reglas de tu sitio, no las nuestras, Tabla">
       <table class="data-table">
         <thead><tr><th scope="col">Perfil</th><th scope="col">Imágenes</th><th scope="col">Nombres y carpetas</th><th scope="col">Extras</th></tr></thead>
         <tbody>
@@ -518,86 +518,86 @@
       <button class="tab" role="tab" id="t-settings-attribution" aria-controls="p-settings-attribution" aria-selected="false" tabindex="-1">Atribución</button>
       <button class="tab" role="tab" id="t-about" aria-controls="p-about" aria-selected="false" tabindex="-1">Acerca de</button>
     </div>
-    <figure class="tab-panel" role="tabpanel" id="p-home" aria-labelledby="t-home">
+    <div class="tab-panel" role="tabpanel" id="p-home" aria-labelledby="t-home">
       <button class="shot" type="button" data-zoom="Inicio: el cliente en uso, las herramientas y exportaciones recientes, y flujos paso a paso para fansites que abren la herramienta adecuada."><img class="shot-dark" src="../../img/screens/home-es-dark.webp" alt="Página Inicio de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/home-es-light.webp" alt="Página Inicio de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Inicio: el cliente en uso, las herramientas y exportaciones recientes, y flujos paso a paso para fansites que abren la herramienta adecuada.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-asset-library" aria-labelledby="t-asset-library" hidden>
+      <p class="tab-caption">Inicio: el cliente en uso, las herramientas y exportaciones recientes, y flujos paso a paso para fansites que abren la herramienta adecuada.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-asset-library" aria-labelledby="t-asset-library" hidden>
       <button class="shot" type="button" data-zoom="Biblioteca de recursos: recursos reales del cliente con miniaturas, categorías, colecciones y detalles editables; aquí, con una búsqueda de “dragon”."><img class="shot-dark" src="../../img/screens/asset-library-es-dark.webp" alt="Página Biblioteca de recursos de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/asset-library-es-light.webp" alt="Página Biblioteca de recursos de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Biblioteca de recursos: recursos reales del cliente con miniaturas, categorías, colecciones y detalles editables; aquí, con una búsqueda de “dragon”.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-duplicates" aria-labelledby="t-duplicates" hidden>
+      <p class="tab-caption">Biblioteca de recursos: recursos reales del cliente con miniaturas, categorías, colecciones y detalles editables; aquí, con una búsqueda de “dragon”.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-duplicates" aria-labelledby="t-duplicates" hidden>
       <button class="shot" type="button" data-zoom="Buscador de duplicados: se señalan archivos idénticos, el mismo gráfico en otros archivos e imágenes parecidas; nunca se borra nada por ti."><img class="shot-dark" src="../../img/screens/duplicates-es-dark.webp" alt="Página Biblioteca de recursos → Duplicados de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/duplicates-es-light.webp" alt="Página Biblioteca de recursos → Duplicados de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Buscador de duplicados: se señalan archivos idénticos, el mismo gráfico en otros archivos e imágenes parecidas; nunca se borra nada por ti.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-content-studio" aria-labelledby="t-content-studio" hidden>
+      <p class="tab-caption">Buscador de duplicados: se señalan archivos idénticos, el mismo gráfico en otros archivos e imágenes parecidas; nunca se borra nada por ti.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-content-studio" aria-labelledby="t-content-studio" hidden>
       <button class="shot" type="button" data-zoom="Estudio de contenido: un proyecto de galería de criaturas con renderizado, redimensionado, lienzo, descripciones, carpetas, hoja de contacto y manifiestos."><img class="shot-dark" src="../../img/screens/content-studio-es-dark.webp" alt="Página Estudio de contenido de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/content-studio-es-light.webp" alt="Página Estudio de contenido de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Estudio de contenido: un proyecto de galería de criaturas con renderizado, redimensionado, lienzo, descripciones, carpetas, hoja de contacto y manifiestos.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-profiles" aria-labelledby="t-profiles" hidden>
+      <p class="tab-caption">Estudio de contenido: un proyecto de galería de criaturas con renderizado, redimensionado, lienzo, descripciones, carpetas, hoja de contacto y manifiestos.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-profiles" aria-labelledby="t-profiles" hidden>
       <button class="shot" type="button" data-zoom="Perfiles de publicación: escala, lienzo, formato y plantillas de nombres de archivo con un ejemplo en vivo, para cada sitio donde publicas."><img class="shot-dark" src="../../img/screens/profiles-es-dark.webp" alt="Página Estudio de contenido → Perfiles de publicación de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/profiles-es-light.webp" alt="Página Estudio de contenido → Perfiles de publicación de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Perfiles de publicación: escala, lienzo, formato y plantillas de nombres de archivo con un ejemplo en vivo, para cada sitio donde publicas.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-appearances" aria-labelledby="t-appearances" hidden>
+      <p class="tab-caption">Perfiles de publicación: escala, lienzo, formato y plantillas de nombres de archivo con un ejemplo en vivo, para cada sitio donde publicas.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-appearances" aria-labelledby="t-appearances" hidden>
       <button class="shot" type="button" data-zoom="Apariencias: más de 43.000 objetos, outfits, efectos y proyectiles; el Outfitter renderiza un outfit con ambos addons y su montura."><img class="shot-dark" src="../../img/screens/appearances-es-dark.webp" alt="Página Apariencias de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/appearances-es-light.webp" alt="Página Apariencias de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Apariencias: más de 43.000 objetos, outfits, efectos y proyectiles; el Outfitter renderiza un outfit con ambos addons y su montura.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-infobox" aria-labelledby="t-infobox" hidden>
+      <p class="tab-caption">Apariencias: más de 43.000 objetos, outfits, efectos y proyectiles; el Outfitter renderiza un outfit con ambos addons y su montura.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-infobox" aria-labelledby="t-infobox" hidden>
       <button class="shot" type="button" data-zoom="Infobox wiki: el infobox de TibiaWiki del objeto seleccionado – aquí, Magic Plate Armor – con el origen de cada valor, editable antes de copiarlo."><img class="shot-dark" src="../../img/screens/infobox-es-dark.webp" alt="Página Apariencias → Infobox wiki de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/infobox-es-light.webp" alt="Página Apariencias → Infobox wiki de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Infobox wiki: el infobox de TibiaWiki del objeto seleccionado – aquí, Magic Plate Armor – con el origen de cada valor, editable antes de copiarlo.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-extract-sprites" aria-labelledby="t-extract-sprites" hidden>
+      <p class="tab-caption">Infobox wiki: el infobox de TibiaWiki del objeto seleccionado – aquí, Magic Plate Armor – con el origen de cada valor, editable antes de copiarlo.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-extract-sprites" aria-labelledby="t-extract-sprites" hidden>
       <button class="shot" type="button" data-zoom="Extraer sprites: todas las hojas de sprites del cliente, en cola por tamaño y guardadas como PNG transparentes u hojas completas."><img class="shot-dark" src="../../img/screens/extract-sprites-es-dark.webp" alt="Página Extraer sprites de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/extract-sprites-es-light.webp" alt="Página Extraer sprites de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Extraer sprites: todas las hojas de sprites del cliente, en cola por tamaño y guardadas como PNG transparentes u hojas completas.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-static-data" aria-labelledby="t-static-data" hidden>
+      <p class="tab-caption">Extraer sprites: todas las hojas de sprites del cliente, en cola por tamaño y guardadas como PNG transparentes u hojas completas.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-static-data" aria-labelledby="t-static-data" hidden>
       <button class="shot" type="button" data-zoom="Datos estáticos: criaturas, jefes, logros, casas y quests, con vistas previas animadas y una galería de la lista con un clic."><img class="shot-dark" src="../../img/screens/static-data-es-dark.webp" alt="Página Datos estáticos → Monstruos de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/static-data-es-light.webp" alt="Página Datos estáticos → Monstruos de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Datos estáticos: criaturas, jefes, logros, casas y quests, con vistas previas animadas y una galería de la lista con un clic.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-item-catalog" aria-labelledby="t-item-catalog" hidden>
+      <p class="tab-caption">Datos estáticos: criaturas, jefes, logros, casas y quests, con vistas previas animadas y una galería de la lista con un clic.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-item-catalog" aria-labelledby="t-item-catalog" hidden>
       <button class="shot" type="button" data-zoom="Catálogo de ítems: nombres e ID de objetos del cliente, de TibiaWiki y de otras fuentes, separados por fuente, con exportaciones."><img class="shot-dark" src="../../img/screens/item-catalog-es-dark.webp" alt="Página Catálogo de ítems de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/item-catalog-es-light.webp" alt="Página Catálogo de ítems de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Catálogo de ítems: nombres e ID de objetos del cliente, de TibiaWiki y de otras fuentes, separados por fuente, con exportaciones.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-compare" aria-labelledby="t-compare" hidden>
+      <p class="tab-caption">Catálogo de ítems: nombres e ID de objetos del cliente, de TibiaWiki y de otras fuentes, separados por fuente, con exportaciones.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-compare" aria-labelledby="t-compare" hidden>
       <button class="shot" type="button" data-zoom="Comparar archivos: qué cambió entre dos versiones del cliente, objeto por objeto; el punto de partida para artículos de actualización."><img class="shot-dark" src="../../img/screens/compare-es-dark.webp" alt="Página Comparar archivos de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/compare-es-light.webp" alt="Página Comparar archivos de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Comparar archivos: qué cambió entre dos versiones del cliente, objeto por objeto; el punto de partida para artículos de actualización.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-map-tools" aria-labelledby="t-map-tools" hidden>
+      <p class="tab-caption">Comparar archivos: qué cambió entre dos versiones del cliente, objeto por objeto; el punto de partida para artículos de actualización.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-map-tools" aria-labelledby="t-map-tools" hidden>
       <button class="shot" type="button" data-zoom="Herramientas de mapa: áreas, NPC y archivos de mapa, mapas en alta resolución y mosaicos del minimapa."><img class="shot-dark" src="../../img/screens/map-tools-es-dark.webp" alt="Página Herramientas de mapa de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/map-tools-es-light.webp" alt="Página Herramientas de mapa de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Herramientas de mapa: áreas, NPC y archivos de mapa, mapas en alta resolución y mosaicos del minimapa.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-house-images" aria-labelledby="t-house-images" hidden>
+      <p class="tab-caption">Herramientas de mapa: áreas, NPC y archivos de mapa, mapas en alta resolución y mosaicos del minimapa.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-house-images" aria-labelledby="t-house-images" hidden>
       <button class="shot" type="button" data-zoom="Imágenes de casas: cualquier casa dibujada a partir de los datos de mapa del cliente, piso por piso, lista para artículos de casas."><img class="shot-dark" src="../../img/screens/house-images-es-dark.webp" alt="Página Imágenes de casas de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/house-images-es-light.webp" alt="Página Imágenes de casas de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Imágenes de casas: cualquier casa dibujada a partir de los datos de mapa del cliente, piso por piso, lista para artículos de casas.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-sounds" aria-labelledby="t-sounds" hidden>
+      <p class="tab-caption">Imágenes de casas: cualquier casa dibujada a partir de los datos de mapa del cliente, piso por piso, lista para artículos de casas.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-sounds" aria-labelledby="t-sounds" hidden>
       <button class="shot" type="button" data-zoom="Sonidos: escucha y extrae los sonidos, efectos, ambientes y música del cliente."><img class="shot-dark" src="../../img/screens/sounds-es-dark.webp" alt="Página Sonidos de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/sounds-es-light.webp" alt="Página Sonidos de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Sonidos: escucha y extrae los sonidos, efectos, ambientes y música del cliente.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-assets-editor" aria-labelledby="t-assets-editor" hidden>
+      <p class="tab-caption">Sonidos: escucha y extrae los sonidos, efectos, ambientes y música del cliente.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-assets-editor" aria-labelledby="t-assets-editor" hidden>
       <button class="shot" type="button" data-zoom="Editor de recursos: objetos, banderas, disposición de sprites y sprites; edita una copia y guárdala validada; el cliente nunca se modifica."><img class="shot-dark" src="../../img/screens/assets-editor-es-dark.webp" alt="Página Editor de recursos de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/assets-editor-es-light.webp" alt="Página Editor de recursos de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Editor de recursos: objetos, banderas, disposición de sprites y sprites; edita una copia y guárdala validada; el cliente nunca se modifica.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-rcc-editor" aria-labelledby="t-rcc-editor" hidden>
+      <p class="tab-caption">Editor de recursos: objetos, banderas, disposición de sprites y sprites; edita una copia y guárdala validada; el cliente nunca se modifica.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-rcc-editor" aria-labelledby="t-rcc-editor" hidden>
       <button class="shot" type="button" data-zoom="Editor RCC: previsualiza, extrae y reemplaza el arte de la interfaz del archivo de recursos del cliente, guardado como copia."><img class="shot-dark" src="../../img/screens/rcc-editor-es-dark.webp" alt="Página Editor RCC de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/rcc-editor-es-light.webp" alt="Página Editor RCC de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Editor RCC: previsualiza, extrae y reemplaza el arte de la interfaz del archivo de recursos del cliente, guardado como copia.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-clients" aria-labelledby="t-clients" hidden>
+      <p class="tab-caption">Editor RCC: previsualiza, extrae y reemplaza el arte de la interfaz del archivo de recursos del cliente, guardado como copia.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-clients" aria-labelledby="t-clients" hidden>
       <button class="shot" type="button" data-zoom="Clientes: carpetas de cliente, revisiones archivadas de cada versión y almacenamiento. (Las rutas locales están difuminadas)."><img class="shot-dark" src="../../img/screens/clients-es-dark.webp" alt="Página Clientes de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/clients-es-light.webp" alt="Página Clientes de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Clientes: carpetas de cliente, revisiones archivadas de cada versión y almacenamiento. (Las rutas locales están difuminadas).</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-settings" aria-labelledby="t-settings" hidden>
+      <p class="tab-caption">Clientes: carpetas de cliente, revisiones archivadas de cada versión y almacenamiento. (Las rutas locales están difuminadas).</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-settings" aria-labelledby="t-settings" hidden>
       <button class="shot" type="button" data-zoom="Configuración: temas claro y oscuro incluidos o uno propio, carpetas, seguridad de archivos, rendimiento, notificaciones y más."><img class="shot-dark" src="../../img/screens/settings-es-dark.webp" alt="Página Configuración de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/settings-es-light.webp" alt="Página Configuración de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Configuración: temas claro y oscuro incluidos o uno propio, carpetas, seguridad de archivos, rendimiento, notificaciones y más.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-settings-attribution" aria-labelledby="t-settings-attribution" hidden>
+      <p class="tab-caption">Configuración: temas claro y oscuro incluidos o uno propio, carpetas, seguridad de archivos, rendimiento, notificaciones y más.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-settings-attribution" aria-labelledby="t-settings-attribution" hidden>
       <button class="shot" type="button" data-zoom="Atribución: el nombre del creador que se escribe en los metadatos de cada PNG y GIF que exportas."><img class="shot-dark" src="../../img/screens/settings-attribution-es-dark.webp" alt="Página Configuración → Atribución de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/settings-attribution-es-light.webp" alt="Página Configuración → Atribución de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Atribución: el nombre del creador que se escribe en los metadatos de cada PNG y GIF que exportas.</figcaption>
-    </figure>
-    <figure class="tab-panel" role="tabpanel" id="p-about" aria-labelledby="t-about" hidden>
+      <p class="tab-caption">Atribución: el nombre del creador que se escribe en los metadatos de cada PNG y GIF que exportas.</p>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="p-about" aria-labelledby="t-about" hidden>
       <button class="shot" type="button" data-zoom="Acerca de: versión, perfiles del creador, la atribución que se escribe en tus exportaciones, créditos y agradecimientos."><img class="shot-dark" src="../../img/screens/about-es-dark.webp" alt="Página Acerca de de Tibia Foundry en el tema oscuro" width="1280" height="800" loading="lazy" decoding="async"><img class="shot-light" src="../../img/screens/about-es-light.webp" alt="Página Acerca de de Tibia Foundry en el tema claro" width="1280" height="800" loading="lazy" decoding="async"></button>
-      <figcaption>Acerca de: versión, perfiles del creador, la atribución que se escribe en tus exportaciones, créditos y agradecimientos.</figcaption>
-    </figure>
+      <p class="tab-caption">Acerca de: versión, perfiles del creador, la atribución que se escribe en tus exportaciones, créditos y agradecimientos.</p>
+    </div>
     <dialog class="lightbox" id="lightbox" aria-label="Captura ampliada"><img alt=""><p></p><button class="btn btn-small close" type="button">Cerrar</button></dialog>
   </div>
 </section>
@@ -734,7 +734,7 @@
         <li><a href="../../es/legal/#community">Normas de la comunidad</a></li>
       </ul>
       <p>© <span data-year>2026</span> Tibia Foundry · Rocky LaRochelle. Tibia es creado y operado por CipSoft GmbH. Tibia, su sitio web, los gráficos y los datos del juego tienen copyright de CipSoft GmbH, y el contenido proporcionado por CipSoft sigue siendo de su propiedad. Tibia Foundry es un proyecto independiente de fans y no está afiliado ni respaldado por CipSoft GmbH ni por Fandom.</p>
-      <p>Versión 9.1 · 29 de diciembre de 2026 - <time datetime="2026-12-29T20:36:19-05:00">20:36:19 EST</time></p>
+      <p>Versión 9.1 · 29 de diciembre de 2026 - <time datetime="2026-12-29T23:41:44-05:00">23:41:44 EST</time></p>
     </div>
   </div>
 </footer>

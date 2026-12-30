@@ -1115,7 +1115,7 @@
   function tag(kind) { return [h("span", { class: "sr-only", text: ", " }), h("span", { class: "trk-tag trk-tag-" + kind, text: t("trk.tag." + kind) })]; }
   function tiles(list) {
     return h("dl", { class: "trk-tiles" }, list.filter(Boolean).map(function (x) {
-      return h("div", { class: "trk-tile" }, h("dt", { text: x[0] }), h("dd", null, x[1] == null || x[1] === "" ? "–" : x[1]), x[2] ? h("p", { class: "trk-tile-note" }, x[2]) : null);
+      return h("div", { class: "trk-tile" }, h("dt", { text: x[0] }), h("dd", null, x[1] == null || x[1] === "" ? "–" : x[1]), x[2] ? h("dd", { class: "trk-tile-note" }, x[2]) : null);
     }));
   }
   /** The game picture of a creature (pictures.js), and a label with it in front. size: "" (lists), "lg" or "xl". */

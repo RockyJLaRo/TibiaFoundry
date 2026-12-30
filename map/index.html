@@ -50,7 +50,7 @@
       location.replace(base + P[l] + sub + (location.protocol === 'file:' ? 'index.html' : '') + location.search + location.hash);
     } } catch (e) {}
 </script>
-<link rel="stylesheet" href="../assets/site.css?v=6e21ecc027">
+<link rel="stylesheet" href="../assets/site.css?v=99bc406f66">
 
 <link rel="preload" href="../assets/map/map.json?v=82a8b5f5ad" as="fetch" crossorigin>
 <!-- Google tag (gtag.js). Visitors can turn statistics off on the Legal page (stored as tf-analytics=off); a browser's
@@ -149,7 +149,7 @@
     <div class="wrap">
       <!-- The global Tibia search (src/js/search.js, types from registry.json "search"). Without JavaScript it is a plain
            character search (GET tibia/?character=): the type picker is hidden then, and it has no name. -->
-      <form class="header-search search-row" role="search" action="../tibia/" data-global-search>
+      <form class="header-search search-row" role="search" aria-label="Search for a Tibia character" action="../tibia/" data-global-search>
         <label class="sr-only" for="tf-search-type">Search type</label>
         <select class="input search-type" id="tf-search-type" data-search-type>
           <option value="all">Everything</option>
@@ -176,7 +176,7 @@
     </div>
   </div>
   <div class="wrap header-bar">
-    <a class="brand" href="../" aria-label="Tibia Foundry home">
+    <a class="brand" href="../" title="Tibia Foundry home">
       <img class="brand-mark" src="../img/logo.png" alt="" width="32" height="32">
       <span class="brand-name">Tibia Foundry</span><span class="brand-version">9.1</span>
     </a>
@@ -266,7 +266,7 @@
     </nav>
     <div class="header-tools">
       <div class="lang" id="lang">
-        <button type="button" class="icon-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="Language: English. Choose another language">
+        <button type="button" class="icon-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="EN, Language: English. Choose another language">
           <svg class="ic" aria-hidden="true"><use href="#i-languages"/></svg><span>EN</span>
         </button>
         <ul class="lang-menu" id="lang-menu" hidden aria-label="Language">
@@ -571,7 +571,7 @@
         <li><a href="../legal/#community">Community Rules</a></li>
       </ul>
       <p>© <span data-year>2026</span> Tibia Foundry · Rocky LaRochelle. Tibia is made and operated by CipSoft GmbH. Tibia, its website, game graphics and data are copyrighted by CipSoft GmbH, and content provided by CipSoft remains its property. Tibia Foundry is an independent fan project and is not affiliated with or endorsed by CipSoft GmbH or Fandom.</p>
-      <p>Version 9.1 · December 29, 2026 - <time datetime="2026-12-29T23:31:00-05:00">23:31:00 EST</time></p>
+      <p>Version 9.1 · December 29, 2026 - <time datetime="2026-12-29T23:41:44-05:00">23:41:44 EST</time></p>
     </div>
   </div>
 </footer>
@@ -585,6 +585,6 @@ window.TF_I18N = {"lang":"en","intl":"en-US","default":"en","strings":{"js.about
 <script src="../assets/search.js?v=c9c4d34116" defer></script>
 <script src="../assets/map-rules.js?v=7030c9ee75" defer></script>
 <script src="../assets/map-view.js?v=ee1b724f46" defer></script>
-<script src="../assets/map-page.js?v=cf4bc134b5" defer></script>
+<script src="../assets/map-page.js?v=c09cb9f24c" defer></script>
 </body>
 </html>

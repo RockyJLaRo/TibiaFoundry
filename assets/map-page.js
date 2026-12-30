@@ -244,7 +244,7 @@
   function buildFloors() {
     bits = meta.seen.map((s) => atob(s));
     for (let z = 0; z < R.FLOORS; z++) {
-      rungs.push(h("button", { type: "button", class: "map-rung" + (z === R.GROUND ? " is-ground" : ""), "data-z": z, "aria-label": floorName(z), title: floorName(z), onclick: () => setFloor(z), text: R.floorText(z) }));
+      rungs.push(h("button", { type: "button", class: "map-rung" + (z === R.GROUND ? " is-ground" : ""), "data-z": z, "aria-label": z === R.GROUND ? "0, " + floorName(z) : floorName(z), title: floorName(z), onclick: () => setFloor(z), text: R.floorText(z) }));
       shaft.append(rungs[z]);
       pick.append(h("option", { value: z, text: floorName(z) }));
     }

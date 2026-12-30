@@ -44,7 +44,7 @@
   try { var th = localStorage.getItem('tf-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch (e) {}
 
 </script>
-<link rel="stylesheet" href="../../../assets/site.css?v=6e21ecc027">
+<link rel="stylesheet" href="../../../assets/site.css?v=99bc406f66">
 
 <!-- Google tag (gtag.js). Visitors can turn statistics off on the Legal page (stored as tf-analytics=off); a browser's
      Global Privacy Control signal turns them off too. Disclosed on the Legal page under "Privacy and statistics". -->
@@ -142,7 +142,7 @@
     <div class="wrap">
       <!-- The global Tibia search (src/js/search.js, types from registry.json "search"). Without JavaScript it is a plain
            character search (GET tibia/?character=): the type picker is hidden then, and it has no name. -->
-      <form class="header-search search-row" role="search" action="../../../pt-br/tibia/" data-global-search>
+      <form class="header-search search-row" role="search" aria-label="Buscar um personagem do Tibia" action="../../../pt-br/tibia/" data-global-search>
         <label class="sr-only" for="tf-search-type">Tipo de busca</label>
         <select class="input search-type" id="tf-search-type" data-search-type>
           <option value="all">Tudo</option>
@@ -169,7 +169,7 @@
     </div>
   </div>
   <div class="wrap header-bar">
-    <a class="brand" href="../../../pt-br/" aria-label="Página inicial do Tibia Foundry">
+    <a class="brand" href="../../../pt-br/" title="Página inicial do Tibia Foundry">
       <img class="brand-mark" src="../../../img/logo.png" alt="" width="32" height="32">
       <span class="brand-name">Tibia Foundry</span><span class="brand-version">9.1</span>
     </a>
@@ -259,7 +259,7 @@
     </nav>
     <div class="header-tools">
       <div class="lang" id="lang">
-        <button type="button" class="icon-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="Idioma: Português (Brasil). Escolher outro idioma">
+        <button type="button" class="icon-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="PT, Idioma: Português (Brasil). Escolher outro idioma">
           <svg class="ic" aria-hidden="true"><use href="#i-languages"/></svg><span>PT</span>
         </button>
         <ul class="lang-menu" id="lang-menu" hidden aria-label="Idioma">
@@ -568,7 +568,7 @@
         <li><a href="../../../pt-br/legal/#community">Regras da comunidade</a></li>
       </ul>
       <p>© <span data-year>2026</span> Tibia Foundry · Rocky LaRochelle. O Tibia é criado e operado pela CipSoft GmbH. O Tibia, seu site, gráficos e dados do jogo são protegidos por direitos autorais da CipSoft GmbH, e o conteúdo fornecido pela CipSoft continua sendo dela. O Tibia Foundry é um projeto independente de fã, sem afiliação ou endosso da CipSoft GmbH ou da Fandom.</p>
-      <p>Versão 9.1 · 29 de dezembro de 2026 - <time datetime="2026-12-29T20:36:19-05:00">20:36:19 EST</time></p>
+      <p>Versão 9.1 · 29 de dezembro de 2026 - <time datetime="2026-12-29T23:41:44-05:00">23:41:44 EST</time></p>
     </div>
   </div>
 </footer>
