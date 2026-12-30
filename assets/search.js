@@ -5,8 +5,9 @@
  * * worlds from TibiaData's list; creatures, bosses, items, spells, houses, NPCs, towns and areas (kind "place") from assets/search.json (build_site.py
  *   search_index), loaded once when the field is first used; the pages of this site from the menu drawer, by their label there and
  *   the other names in data-find (the English label, registry.json "find");
- * * characters and guilds by the beginning of their name from the tracker API (TF_SITE.find.api), from 3 letters, when typing
- *   pauses; without the tracker their exact names still work;
+ * * characters and guilds by the beginning of their name from the tracker API (TF_SITE.find.api), when typing pauses; without the
+ *   tracker their exact names still work. knownPeople() has what needs no request: names of earlier answers and, for the one or two letters
+ *   that fit too many characters to ask for, the best known ones (assets/players.json). Guilds from 3 letters;
  * * matching ignores case and accents and takes singular and plural as the same word ("demon" is "Demons"): the exact name
  *   first, then names that start with the text, then a word that starts with it, then names containing it; shorter names first;
  * * Enter: decide() below is the one rule. When several things could be meant, the list stays open with its first entry marked.
@@ -21,7 +22,8 @@
  *   Every storage access is guarded: with storage blocked they last for the page only.
  *
  * Without JavaScript the form is a plain GET to tibia/?character=<name> (the type picker is hidden, it has no name).
- * window.TFSearch is also used by the data views: index(), search(), near(), suggest() and hrefFor(type, item).
+ * window.TFSearch is also used by the data views: index(), search(), near(), suggest() and hrefFor(type, item), and by every other
+ * field for a character's name (name-field.js): known(), suggest() and parts().
  * Works in Node for the unit tests (module.exports = create).
  */
 (function (root, factory) {
@@ -335,39 +337,116 @@
   }
 
   // ------------------------------------------------------------------ characters and guilds: the tracker API
-  var answers = Object.create(null);   // kind + text -> {items, total, complete}
+  var MANY = 50, KEPT = 300, LEAST = { character: 1, guild: 3 };
+  var answers = Object.create(null), kept = 0;   // kind + text -> items with .total: all there are, when it is no more than their number
+  var famous = null, famousP = null;             // the characters of assets/players.json, highest level first
   /** Text that can be part of a character's or guild's name. */
   function nameLike(text) { return /^[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f '.\-]{0,28}$/.test(clean(text)); }
+  /** Whether a name begins with the text: accents aside, and apostrophes too unless the text has one ("rock" finds "Roc'ky", "roc'" not "Rocky"). */
+  function begins(name, text) {
+    var q = normalize(text);
+    return normalize(name).indexOf(q) === 0 || (q === plain(text) && plain(name).indexOf(q) === 0);
+  }
+  function list(items, total) { items.total = total == null ? items.length : total; return items; }
+  /** The exact name first, then the highest level; without a level last. */
+  function byLevel(items, text) {
+    var q = normalize(text);
+    function first(x) { return normalize(x.name) === q ? 0 : 1; }
+    return items.map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { return first(a.x) - first(b.x) || (b.x.level || 0) - (a.x.level || 0) || a.i - b.i; }).map(function (o) { return o.x; });
+  }
   /**
-   * Characters (highest level first) or guilds (most members first) whose name starts with the text: a Promise of items with .total.
-   * A shorter text that was answered completely is filtered here instead of asking again.
+   * What is known without a request: {items, done}. done: asking would add nothing. The names come from the answers to this text and to
+   * its beginnings, each sorted like a new answer would be, so an answer that arrives only adds names below (and the exact one on top).
    */
-  function suggest(type, text, signal) {
-    var q = normalize(text), base = localApi() || find.api, i, a;
-    if (q.length < 3 || !nameLike(text)) return Promise.resolve([]);
-    if (!base || !env.fetch) return Promise.reject(new Error("no tracker"));
-    for (i = q.length; i >= 3; i--) {
+  function knownPeople(type, text) {
+    var q = normalize(text), items = [], seen = Object.create(null), i, a;
+    if (!nameLike(text) || (LEAST[type] || 1) > q.length) return { items: list([]), done: true };
+    function add(x) { var n = normalize(x.name); if (!seen[n] && begins(x.name, text)) { seen[n] = true; items.push(x); } }
+    for (i = q.length; i > 0; i--) {
       a = answers[type + ":" + q.slice(0, i)];
-      if (a && (i === q.length || a.length >= a.total)) {
-        if (i === q.length) return Promise.resolve(a);
-        var part = a.filter(function (x) { return keysOf(x)[0].indexOf(plain(text)) === 0; });
-        part.total = part.length;
-        return Promise.resolve(part);
-      }
+      if (!a) continue;
+      if (i === q.length) return { items: a, done: true };
+      a.forEach(add);
+      if (a.total <= a.length) return { items: list(type === "character" ? byLevel(items, text) : items), done: true };
     }
-    var url = base + (type === "guild" ? "guilds?q=" + encodeURIComponent(clean(text)) + "&limit=8&sort=members&order=desc" : "characters?q=" + encodeURIComponent(clean(text)) + "&limit=8&sort=level&dir=desc");
-    return env.fetch(url, { signal: signal, credentials: "omit", headers: { Accept: "application/json" } }).then(function (r) {
+    if (type === "character" && famous) famous.forEach(add);
+    items = list(type === "character" ? byLevel(items, text) : items);
+    items.partial = true;
+    return { items: items, done: type === "character" && q.length < 3 && items.length >= MAX };
+  }
+  /** The best known characters, for one or two letters; loaded once, tried again after a failure. */
+  function loadFamous() {
+    if (famous || !find.players || !env.fetch) return Promise.resolve();
+    if (!famousP) {
+      famousP = env.fetch(find.players, { credentials: "omit" }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (d) { famous = (d.names || []).filter(str).map(function (n) { return { name: n }; }); });
+      famousP = famousP.then(null, function () { famousP = null; });
+    }
+    return famousP;
+  }
+  function people() { return localApi() || find.api || ""; }
+  function askList(path, type, signal) {
+    return env.fetch(people() + path, { signal: signal, credentials: "omit", headers: { Accept: "application/json" } }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function (j) {
       if (!j || !Array.isArray(j.data)) throw new Error("malformed");
-      var list = j.data.filter(function (x) { return x && str(x.name); }).map(function (x) {
-        return type === "guild" ? { name: x.name, world: x.world, members: x.members } : { name: x.name, world: x.world, level: x.level, vocation: x.vocation };
+      var items = j.data.filter(function (x) { return x && str(x.name); }).map(function (x) {
+        return type === "guild" ? { name: x.name, world: x.world, members: x.members, rec: x } : { name: x.name, world: x.world, level: x.level, vocation: x.vocation, rec: x };
       });
-      list.total = Math.max(list.length, (j.meta && j.meta.total) || 0);
-      answers[type + ":" + q] = list;
-      return list;
+      return list(items, Math.max(items.length, (j.meta && j.meta.total) || 0));
     });
+  }
+  /**
+   * Characters whose name starts with the text. First by name: that is quick for the tracker however few there are, and it has the exact
+   * name. When there are more than fit in one answer, a second question brings those with the highest levels (sorting by level is slow
+   * for the tracker only when few names fit).
+   */
+  function askCharacters(text, signal) {
+    var path = "characters?q=" + encodeURIComponent(clean(text)) + "&limit=" + MANY;
+    return askList(path + "&sort=name&dir=asc", "character", signal).then(function (all) {
+      if (all.total <= all.length) return list(byLevel(all, text));
+      return askList(path + "&sort=level&dir=desc", "character", signal).then(function (best) {
+        var q = normalize(text), exact = all.filter(function (x) { return normalize(x.name) === q; })[0];
+        if (exact) best = [exact].concat(best.filter(function (x) { return normalize(x.name) !== q; }));
+        return list(best, all.total);
+      }, function (e) { if (signal && signal.aborted) throw e; return all; });
+    });
+  }
+  /**
+   * Characters (the exact name, then the highest level first) or guilds (most members first) whose name starts with the text: a Promise of
+   * items with .total. What knownPeople() has completely is not asked for again.
+   */
+  function suggest(type, text, signal) {
+    var q = normalize(text), have = knownPeople(type, text);
+    if (have.done) return Promise.resolve(have.items);
+    if (!people() || !env.fetch) return Promise.reject(new Error("no tracker"));
+    if (type === "character" && q.length < 3 && !famous) return loadFamous().then(function () {
+      if (signal && signal.aborted) throw new Error("aborted");
+      if (famous) return suggest(type, text, signal);
+      var none = list([]);   // too many characters fit one or two letters to ask for them
+      none.short = true;
+      return none;
+    });
+    return (type === "guild" ? askList("guilds?q=" + encodeURIComponent(clean(text)) + "&limit=" + MANY + "&sort=members&order=desc", type, signal) : askCharacters(text, signal)).then(function (items) {
+      if (++kept > KEPT) { answers = Object.create(null); kept = 1; }
+      answers[type + ":" + q] = items;
+      return items;
+    });
+  }
+  /** A name cut where the text stands in it, [before, the text, after], or null: for marking what was typed. */
+  function parts(name, text) {
+    var q = normalize(text), i, k, hit;
+    function at(skip) {
+      var letters = String(name).split("").map(function (c) { return skip && /['\u2019]/.test(c) ? "" : (c.normalize ? c.normalize("NFD").replace(MARKS, "") : c).toLowerCase(); });
+      for (i = 0; i < letters.length; i++) {
+        if (letters[i] === "" || (i && letters.slice(0, i).join("") !== "" && /[a-z0-9]/.test(letters[i - 1]))) continue;   // where a word begins
+        for (k = i, hit = ""; k < letters.length && hit.length < q.length; k++) hit += letters[k];
+        if (hit === q) return [name.slice(0, i), name.slice(i, k), name.slice(k)];
+      }
+      return null;
+    }
+    return q ? at(false) || at(true) : null;
   }
 
   // ------------------------------------------------------------------ recent searches
@@ -396,6 +475,20 @@
     return list.slice();
   }
   function clearRecents() { memory = writeKey(KEY, null) ? null : []; }
+
+  /** A name as an element with what was typed marked in it (also for name-field.js). */
+  function nameOf(doc, name, text) {
+    var box = doc.createElement("span"), cut = parts(name, text), hit;
+    box.className = "search-option-name";
+    if (!cut) { box.textContent = name; return box; }
+    if (cut[0]) box.appendChild(doc.createTextNode(cut[0]));
+    hit = doc.createElement("mark");
+    hit.className = "search-hit";
+    hit.textContent = cut[1];
+    box.appendChild(hit);
+    if (cut[2]) box.appendChild(doc.createTextNode(cut[2]));
+    return box;
+  }
 
   // ------------------------------------------------------------------ the header search (browser only)
   function mount(win) {
@@ -436,7 +529,8 @@
     var titleEl = popup.querySelector("[data-search-title]"), status = popup.querySelector("[data-search-status]");
     var clearBtn = popup.querySelector("[data-search-clear]");
     var worlds = { items: null, promise: null, error: null }, names = { items: null, promise: null, error: null };
-    var remote = { text: "", character: null, guild: null, waiting: false, failed: false }, remoteTimer = null, remoteCtl = null, remoteP = null;
+    var NOBODY = { text: "", character: null, guild: null, waiting: false, failed: false };
+    var remote = NOBODY, remoteTimer = null, remoteCtl = null, remoteP = null;
     var shown = [];          // the options: {type, item, recent, more, direct}
     var active = -1, open = false, announceTimer = null;
     var asked = "";          // the text for which Enter was not clear: the list says so
@@ -487,28 +581,36 @@
     function ensure() {
       return Promise.all([
         wants("world") && win.TFData ? load(worlds, function () { return win.TFData.get("worlds", []).then(function (r) { return worldItems(r.data); }); }) : null,
-        wantsNames() ? load(names, index) : null]);
+        wantsNames() ? load(names, index) : null,
+        type() === "character" ? loadFamous() : null]);
     }
 
-    /** Asks for characters and guilds once typing has paused; the promise is done when the answers for this text are there. */
+    /**
+     * Characters and guilds: at once what is known already, the rest once typing has paused; the promise is done when the answers for
+     * this text are there.
+     */
     function askPeople(now) {
-      var text = clean(input.value);
-      if (!wantsPeople() || normalize(text).length < 3 || !nameLike(text)) {
+      var text = clean(input.value), key = normalize(text) + "|" + type(), kinds = ["character", "guild"].filter(wants), have = {};
+      if (!kinds.length || !nameLike(text)) {
         clearTimeout(remoteTimer);
         if (remoteCtl) remoteCtl.abort();
-        remote = { text: "", character: null, guild: null, waiting: false, failed: false };
+        remote = NOBODY;
+        remoteP = null;
         return Promise.resolve();
       }
-      if (remote.text === text + "|" + type() && (!now || !remote.waiting || remoteP)) return remoteP || Promise.resolve();
+      if (remote.text === key && (!now || !remote.waiting || remote.sent)) return remoteP || Promise.resolve();
       clearTimeout(remoteTimer);
       if (remoteCtl) remoteCtl.abort();
-      remoteCtl = win.AbortController ? new win.AbortController() : null;
-      var ctl = remoteCtl, mine = remote = { text: text + "|" + type(), character: remote.character, guild: remote.guild, waiting: true, failed: false };
+      kinds.forEach(function (k) { have[k] = knownPeople(k, text); });
+      var open = kinds.filter(function (k) { return !have[k].done; });
+      var mine = remote = { text: key, character: have.character ? have.character.items : null, guild: have.guild ? have.guild.items : null, waiting: open.length > 0, failed: false };
+      if (!open.length) { remoteP = null; return Promise.resolve(); }
+      var ctl = remoteCtl = win.AbortController ? new win.AbortController() : null;
       remoteP = new Promise(function (resolve) {
         remoteTimer = setTimeout(function () {
-          var kinds = ["character", "guild"].filter(wants);
-          Promise.all(kinds.map(function (k) {
-            return suggest(k, text, ctl && ctl.signal).then(function (list) { mine[k] = list; }, function () { mine[k] = null; mine.failed = true; });
+          mine.sent = true;
+          Promise.all(open.map(function (k) {
+            return suggest(k, text, ctl && ctl.signal).then(function (items) { mine[k] = items; }, function () { mine.failed = true; });
           })).then(function () {
             if (mine !== remote) return resolve();
             mine.waiting = false;
@@ -516,7 +618,7 @@
             render();
             resolve();
           });
-        }, now ? 0 : 300);
+        }, now ? 0 : 200);
       });
       return remoteP;
     }
@@ -587,7 +689,7 @@
       li.setAttribute("aria-selected", "false");
       li.appendChild(picture(o));
       var text = el("span", "search-option-text"), m = meta(o);
-      text.appendChild(el("span", "search-option-name", o.more ? t("js.searchBox.showAll", { n: nf.format(o.more) }) : o.direct ? t("js.searchBox.open." + o.type, { name: o.item.q }) : o.recent ? o.item.q : o.item.name));
+      text.appendChild(o.more || o.direct || o.recent ? el("span", "search-option-name", o.more ? t("js.searchBox.showAll", { n: nf.format(o.more) }) : o.direct ? t("js.searchBox.open." + o.type, { name: o.item.q }) : o.item.q) : nameOf(doc, o.item.name, input.value));
       if (m) text.appendChild(el("span", "search-option-meta", m));
       li.appendChild(text);
       return li;
@@ -627,7 +729,7 @@
         var found = groups(lists(), text, kind === ALL ? PER_GROUP : MAX);
         blocks = found.map(function (g) {
           var opts = g.items.map(function (item) { return findOf(g.type, item); });
-          if (g.total > opts.length && allOf(g.type, text)) opts.push({ type: g.type, item: { q: text }, more: g.total });
+          if (g.total > opts.length && !(person(g.type) && remote[g.type].partial) && allOf(g.type, text)) opts.push({ type: g.type, item: { q: text }, more: g.total });
           return { type: g.type, options: opts };
         });
         if (!found.length && text.length > 3 && !remote.waiting) {
@@ -644,12 +746,12 @@
         if (failed) { notes.push(t(Object.prototype.hasOwnProperty.call(ERR, failed.kind) ? ERR[failed.kind] : "js.searchBox.listFailed")); retry = true; }
         else if ((wantsNames() && names.promise) || (wants("world") && worlds.promise)) notes.push(t("js.loading"));
         if (wantsPeople()) {
-          if (remote.waiting) notes.push(t("js.searchBox.asking"));
+          if (remote.waiting && !shown.some(function (o) { return person(o.type) && !o.direct; })) notes.push(t("js.searchBox.asking"));
           else if (remote.failed) notes.push(t("js.searchBox.noNames"));
-          else if (kind !== ALL && normalize(text).length < 3) notes.push(t("js.searchBox.threeLetters"));
+          else if (kind !== ALL && normalize(text).length < 3 && !(remote[kind] || []).length) notes.push(t("js.searchBox.threeLetters"));
         }
         var hits = shown.filter(function (o) { return !o.direct && !o.more; }).length;
-        if (!hits && !notes.length) notes.push(t("js.searchBox.noMatches"));
+        if (!hits && !notes.length) notes.push(t(kind === "character" ? "js.searchBox.noPlayers" : "js.searchBox.noMatches"));
         if (asked === text && !notes.length) notes.push(t("js.searchBox.choose"));
         announce(hits && asked !== text ? t("js.searchBox.count", { n: hits }) : notes.join(" "));
       }
@@ -842,6 +944,7 @@
 
   return {
     normalize: normalize, filter: filter, resolve: resolve, groups: groups, decide: decide, near: near, title: title, worldItems: worldItems, fromIndex: fromIndex, index: index, suggest: suggest,
+    known: knownPeople, loadPlayers: loadFamous, people: people, nameLike: nameLike, parts: parts, nameOf: nameOf,
     routeFor: routeFor, listRoute: listRoute, hrefFor: hrefFor, types: entries.map(function (e) { return e.type; }),
     recents: { read: readRecents, add: addRecent, clear: clearRecents, key: KEY, max: MAX_RECENT },
     mount: mount

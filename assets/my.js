@@ -545,6 +545,8 @@
     if (q.length < 2) { clear(part("results")).appendChild(S.empty(t("my.add.short"))); part("q").focus(); return; }
     find(q);
   });
+  // The field takes guilds, worlds and creatures as well: a text that is no player's name is no mistake.
+  if (window.TFNameField) window.TFNameField.attach(part("q"), { quiet: true });
   part("sort").value = store.sort;
   part("sort").addEventListener("change", function () { store.sort = part("sort").value; save(); drawLists(); });
   part("refresh").addEventListener("click", function () {

@@ -95,6 +95,9 @@
     return next;
   }
 
+  /** Names of characters while one types (name-field.js, only on the pages that ask for one). */
+  function suggestNames(input) { if (window.TFNameField) window.TFNameField.attach(input); }
+
   // The character as Tibia.com shows it now (TibiaData, exact name), above the recorded matches of the same search.
   function liveCard(box, q) {
     if (!box || !window.TFData) return;
@@ -122,6 +125,7 @@
     var form = document.getElementById("trk-search-form"), input = document.getElementById("trk-search-q"), out = document.getElementById("trk-search-results");
     var live = document.getElementById("trk-live-result");
     if (!form) return;
+    suggestNames(input);
     function search(q) {
       liveCard(live, q);
       if (!available()) { clear(out); return; }   // not live yet: the current profile only (the notice below says why)
@@ -712,6 +716,7 @@
           return h("li", null, h("a", { class: "chip", href: pageHref("character", "name=" + encodeURIComponent(x.name) + (x.world ? "&world=" + encodeURIComponent(x.world) : "")) }, x.name));
         }))) : null,
         h("p", { class: "trk-actions" }, h("a", { class: "btn btn-small", href: pageHref("directory") }, t("nav.item.trackerDirectory")))));
+      suggestNames(field);
       return;
     }
     if (!/^[0-9a-f-]{36}$/.test(id)) { clear(root).appendChild(errorBox({ kind: "invalid" })); return; }
@@ -909,6 +914,7 @@
           h("div", { class: "field trk-field" }, h("label", { class: "field-label", for: "trk-voc", text: t("trk.col.vocation") }), vSel),
           h("button", { type: "submit", class: "btn btn-small", text: t("trk.applyFilters") }),
           world || vocation || q ? h("a", { class: "btn btn-small btn-quiet", href: link({ world: "", vocation: "", q: "" }), text: t("trk.clearFilters") }) : null));
+        suggestNames(qIn);
         var sig = ["dir", world, vocation, q, sort, dir].join("|");
         var pg = pager(sig, cursor, j.meta.next_cursor, function (c) { return link({ cursor: c }); }, { total: j.meta.total, size: SIZE });
         var cols = [

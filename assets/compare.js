@@ -100,8 +100,6 @@
   // ---------------------------------------------------------------- the list of suggestions
   /** The suggestion [{name}] with exactly the typed name (capitals and spaces aside), or null: a beginning is not a choice. */
   function exact(list, typed) { return (list || []).filter(function (x) { return same(x.name, typed); })[0] || null; }
-  /** The marked place in a list of n after an arrow key (by: 1 or -1); -1 is none, and both ends lead round to the other. */
-  function step(active, n, by) { return !n ? -1 : active < 0 ? (by > 0 ? 0 : n - 1) : (active + by + n) % n; }
 
   // ---------------------------------------------------------------- days in common
   function shift(day, n) { return new Date(Date.parse(day + "T12:00:00Z") + n * DAY).toISOString().slice(0, 10); }
@@ -309,7 +307,7 @@
   }
 
   return { KINDS: KINDS, SLOTS: SLOTS, PERIODS: PERIODS, VIEWS: VIEWS, tidy: tidy, same: same, readChoice: readChoice, address: address, changed: changed, withName: withName, without: without,
-    moved: moved, near: near, pickCharacter: pickCharacter, pickGuild: pickGuild, shift: shift, dayCount: dayCount, daysFrom: daysFrom, exact: exact, step: step, memberDays: memberDays,
+    moved: moved, near: near, pickCharacter: pickCharacter, pickGuild: pickGuild, shift: shift, dayCount: dayCount, daysFrom: daysFrom, exact: exact, memberDays: memberDays,
     commonDays: commonDays, xpGain: xpGain, since: since, onlineTime: onlineTime, killSums: killSums, byHour: byHour, dayAverages: dayAverages, vocationBase: vocationBase,
     sharedLists: sharedLists, judged: judged, best: best, ratio: ratio, hourGap: hourGap, characterFindings: characterFindings, worldFindings: worldFindings, guildFindings: guildFindings,
     say: say, neighbours: neighbours, similarWorlds: similarWorlds, similarGuilds: similarGuilds, spread: spread };
@@ -375,13 +373,14 @@
 
   // ---------------------------------------------------------------- choosing
   function recordKey(kind, name) { return kind + ":" + C.tidy(name).toLowerCase(); }
+  function nearWorlds(q) {
+    var by = {};
+    worldList.forEach(function (w) { by[w.name] = w; });
+    return C.near(Object.keys(by), q, 8).map(function (n) { return { name: n, meta: [region(by[n].location), by[n].pvp_type].join(" · "), rec: by[n] }; });
+  }
   /** The names a typed text can mean: [{name, meta, rec}]; characters and guilds from the tracker, worlds from the list. */
   function suggest(kind, q) {
-    if (kind === "worlds") return get("worlds").then(function (j) {
-      var by = {};
-      j.data.forEach(function (w) { by[w.name] = w; });
-      return C.near(Object.keys(by), q, 8).map(function (n) { return { name: n, meta: [region(by[n].location), by[n].pvp_type].join(" · "), rec: by[n] }; });
-    });
+    if (kind === "worlds") return get("worlds").then(function (j) { worldList = j.data; return nearWorlds(q); });
     if (kind === "guilds") return get("guilds?limit=8&sort=members&order=desc&q=" + enc(q)).then(function (j) {
       return j.data.map(function (g) { return { name: g.name, meta: g.world + " · " + t("cmp.membersN", { n: num(g.members) }), rec: g }; });
     });
@@ -412,73 +411,48 @@
     return true;
   }
 
+  var worldList = null;   // the worlds, once they were read
+  /** Where the names of the field come from (name-field.js): characters and guilds by the site's search (search.js), and by this page's own way when that fails. */
+  function namesOf(kind) {
+    var F = window.TFSearch, P = window.TFNameField.players, one = kind === "guilds" ? "guild" : "character";
+    var from = { least: 1, delay: P.delay, asking: "js.loading", none: "js.searchBox.noMatches", fault: fault, describe: function (x) { return x.meta || ""; } };
+    if (kind === "worlds") {
+      from.delay = 0;
+      from.known = function (q) { return worldList ? { items: nearWorlds(q), done: true } : { items: [], done: false }; };
+      from.ask = function (q) { return suggest(kind, q); };
+      return from;
+    }
+    if (kind === "characters") { from.asking = P.asking; from.none = P.none; } else from.least = 3;
+    from.describe = function (x) { return x.meta != null ? x.meta : kind === "guilds" ? x.world + " · " + t("cmp.membersN", { n: num(x.members) }) : P.describe(x); };
+    from.known = function (q) { return F.known(one, q); };
+    from.ask = function (q, signal) { return F.suggest(one, q, signal).catch(function (e) { if (signal && signal.aborted) throw e; return suggest(kind, q); }); };
+    return from;
+  }
+  function fault(e) { return t({ ratelimit: "trk.errRateLimit", server: "trk.errServer" }[e && e.kind] || "trk.errNetwork"); }
+  function others(list) { return list.filter(function (x) { return !choice.entries.some(function (e) { return C.same(e.name, x.name); }); }); }
+
   function chooser() {
-    var kind = choice.kind, id = "cmp-add-" + (++idCount), least = kind === "worlds" ? 1 : 3, shown = [], active = -1, timer = null, asked = "", label = t("cmp.add." + kind);
-    var listbox = h("ul", { class: "search-options", role: "listbox", id: id + "-list", "aria-label": t("js.searchBox.suggestions") });
-    var status = h("p", { class: "search-status", hidden: true }), popup = h("div", { class: "search-popup cmp-popup", hidden: true }, status, listbox);   // what the list means comes first: on a phone its end is below the screen
-    var input = h("input", { class: "input", id: id, type: "text", maxlength: "60", autocomplete: "off", autocapitalize: "words", spellcheck: "false", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
-      "aria-controls": id + "-list", "data-focus": "add" });
-    /** Marks a suggestion for Enter; -1: none is marked, and Enter takes the exact name only. */
-    function setActive(i) {
-      active = i >= 0 && i < shown.length ? i : -1;
-      [].forEach.call(listbox.children, function (li, k) { li.setAttribute("aria-selected", k === active ? "true" : "false"); });
-      if (active >= 0) { input.setAttribute("aria-activedescendant", id + "-" + active); listbox.children[active].scrollIntoView({ block: "nearest" }); } else input.removeAttribute("aria-activedescendant");
-    }
-    function close() { popup.hidden = true; input.setAttribute("aria-expanded", "false"); setActive(-1); }
-    function open(list, text) {
-      shown = list;
-      clear(listbox);
-      list.forEach(function (x, i) { listbox.appendChild(h("li", { class: "search-option", role: "option", id: id + "-" + i, "aria-selected": "false" }, h("span", { class: "search-option-name", text: x.name }), h("span", { class: "search-option-meta", text: x.meta }))); });
-      listbox.hidden = !list.length;
-      status.hidden = !text;
-      status.textContent = text || "";
-      popup.hidden = document.activeElement !== input || (!list.length && !text);
-      input.setAttribute("aria-expanded", popup.hidden ? "false" : "true");
-      setActive(-1);
-      if (!popup.hidden && TF.announce) TF.announce(text || t("js.searchBox.count", { n: list.length }));
-    }
-    function look() {
-      var q = C.tidy(input.value);
-      asked = q;
-      if (q.length < least) { close(); return; }
-      suggest(kind, q).then(function (list) {
-        if (asked !== q || !root.contains(input)) return;
-        list = others(list);
-        open(list, list.length ? "" : t("js.searchBox.noMatches"));
-      }, function (e) { if (asked === q) open([], fault(e)); });
-    }
-    function others(list) { return list.filter(function (x) { return !choice.entries.some(function (e) { return C.same(e.name, x.name); }); }); }
-    function fault(e) { return t({ ratelimit: "trk.errRateLimit", server: "trk.errServer" }[e && e.kind] || "trk.errNetwork"); }
+    var kind = choice.kind, id = "cmp-add-" + (++idCount);
+    var input = h("input", { class: "input", id: id, type: "text", maxlength: "60", autocomplete: "off", autocapitalize: "words", spellcheck: "false", "data-focus": "add" });
     function submit() {
       var q = C.tidy(input.value);
       if (!q) { input.focus(); return; }
-      clearTimeout(timer);
-      if (active >= 0) { choose(shown[active].name, shown[active].rec); return; }
-      // Without a marked suggestion only the exact name counts. A beginning opens the suggestions: nobody is chosen silently.
-      asked = q;
+      // Only the exact name counts. A beginning opens the suggestions: nobody is chosen silently.
       function still() { return C.same(input.value, q) && root.contains(input); }
       exactly(kind, q).then(function (hit) {
         if (!still()) return null;
-        if (hit) { if (!choose(hit.name, hit.rec)) open([], t("cmp.already", { name: hit.name })); return null; }
+        if (hit) { if (!choose(hit.name, hit.rec)) field.show([], t("cmp.already", { name: hit.name })); return null; }
         return suggest(kind, q).catch(function (e) { if (e && (e.kind === "invalid" || e.kind === "notfound")) return []; throw e; }).then(function (list) {
           list = others(list);
-          if (still()) open(list, t(list.length ? "cmp.pick" : "cmp.none." + kind, { name: q }));
+          if (still()) field.show(list, t(list.length ? "cmp.pick" : "cmp.none." + kind, { name: q }));
         });
-      }).catch(function (e) { if (still()) open([], fault(e)); });
+      }).catch(function (e) { if (still()) field.show([], fault(e)); });
     }
-    input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(look, kind === "worlds" ? 0 : 300); });
-    input.addEventListener("focus", function () { if (C.tidy(input.value).length >= least) look(); });
-    input.addEventListener("blur", function () { setTimeout(function () { if (document.activeElement !== input) close(); }, 150); });
-    input.addEventListener("keydown", function (ev) {
-      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); if (popup.hidden) look(); else setActive(C.step(active, shown.length, ev.key === "ArrowDown" ? 1 : -1)); }
-      else if (ev.key === "Escape" && !popup.hidden) { ev.preventDefault(); ev.stopPropagation(); close(); }
-      else if (ev.key === "Escape") input.value = "";
-    });
-    popup.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
-    listbox.addEventListener("click", function (ev) { var li = ev.target.closest("[role=option]"), x = li && shown[[].indexOf.call(listbox.children, li)]; if (x) choose(x.name, x.rec); });
-    return h("form", { class: "cmp-add", onsubmit: function (ev) { ev.preventDefault(); submit(); } },
-      h("label", { class: "field-label", for: id, text: label }),
-      h("div", { class: "cmp-add-row" }, h("div", { class: "cmp-add-field" }, input, popup), h("button", { type: "submit", class: "btn" }, t("cmp.addButton"))));
+    var form = h("form", { class: "cmp-add", onsubmit: function (ev) { ev.preventDefault(); submit(); } },
+      h("label", { class: "field-label", for: id, text: t("cmp.add." + kind) }),
+      h("div", { class: "cmp-add-row" }, h("div", { class: "cmp-add-field" }, input), h("button", { type: "submit", class: "btn" }, t("cmp.addButton"))));
+    var field = window.TFNameField.attach(input, { source: namesOf(kind), pick: function (x) { choose(x.name, x.rec); }, filter: others });
+    return form;
   }
 
   function drawBar() {

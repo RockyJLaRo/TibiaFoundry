@@ -450,7 +450,7 @@
   function characterSearch(value, autofocus) {
     var input = h("input", { type: "search", name: "character", class: "input input-large", value: value || "", placeholder: t("js.characterPlaceholder"),
       "aria-label": t("js.characterLabel"), autocomplete: "off", autocapitalize: "words", spellcheck: "false", maxlength: "29", autofocus: autofocus || null });
-    return h("form", { class: "search-row", role: "search", onsubmit: function (e) {
+    var form = h("form", { class: "search-row", role: "search", onsubmit: function (e) {
       e.preventDefault();
       var name = input.value.replace(/\s+/g, " ").trim();
       // With the tracker live, the section has one character search (tracker/): the profile as Tibia.com shows it now and every
@@ -459,6 +459,8 @@
       else if (name) location.hash = route("character/" + name);
       else input.focus();
     } }, input, h("button", { type: "submit", class: "btn btn-primary", text: t("js.search") }));
+    if (window.TFNameField) TFNameField.attach(input);
+    return form;
   }
 
   // ---------------------------------------------------------------- views
