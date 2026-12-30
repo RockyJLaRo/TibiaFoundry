@@ -19,9 +19,11 @@
       if (DEV) console.warn('[i18n] "' + key + '" is missing in ' + I18N.lang + (text == null ? " and in English" : "; English is shown"));
       if (text == null) text = key;
     }
-    return String(text).replace(/\{(\w+)\}/g, function (m, name) {
+    // A date can end in a full stop of its own ("19. Feb."): at the end of a sentence it is the sentence's as well.
+    return String(text).replace(/\{(\w+)\}(\.(?!\.))?/g, function (m, name, stop) {
       if (!vars || vars[name] == null) return m;
-      return typeof vars[name] === "number" && numberFormat ? numberFormat.format(vars[name]) : String(vars[name]);
+      var value = typeof vars[name] === "number" && numberFormat ? numberFormat.format(vars[name]) : String(vars[name]);
+      return value + (stop && !/\.$/.test(value) ? stop : "");
     });
   }
   function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* storage blocked */ } }

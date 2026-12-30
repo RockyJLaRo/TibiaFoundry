@@ -137,7 +137,18 @@
     return on.length && off.length ? { calculated: true, boosted_days: on.length, other_days: off.length, avg_killed_boosted: avg(on), avg_killed_other: avg(off) } : null;
   }
 
-  return { sharedDay: sharedDay, KILLS: KILLS, killPath: killPath, killDays: killDays, shift: shift, dayCount: dayCount, tibiaDay: tibiaDay, saves: saves, values: values, lastDays: lastDays, against: against, current: current, todaySoFar: todaySoFar, lastSeen: lastSeen };
+  /**
+   * The answer with the boost of its newest day: the API looks boosts up only until its own, too early name of that day (killDays), so the
+   * creature boosted today had its most kills unmarked. rows: the boosted list; same(a, b): whether two names mean one creature.
+   */
+  function newestBoost(j, rows, same) {
+    var d = j.data, last = d && Array.isArray(d.series) && d.series.length ? d.series[d.series.length - 1].day : null, days = (d && d.boosted_days) || [];
+    if (!last || days.indexOf(last) >= 0 || !(rows || []).some(function (r) { return r.day === last && same(r.name, d.race); })) return j;
+    days = days.concat(last);
+    return Object.assign({}, j, { data: Object.assign({}, d, { boosted_days: days, boosted_effect: effect(d.series, days) }) });
+  }
+
+  return { sharedDay: sharedDay, KILLS: KILLS, killPath: killPath, killDays: killDays, newestBoost: newestBoost, shift: shift, dayCount: dayCount, tibiaDay: tibiaDay, saves: saves, values: values, lastDays: lastDays, against: against, current: current, todaySoFar: todaySoFar, lastSeen: lastSeen };
 });
 
 /*
@@ -328,6 +339,18 @@
     var by = CFG.killDayOffset || 0;
     if (!by || !window.TFRecord.KILLS.test(path)) return ask(path);
     return ask(window.TFRecord.killPath(path, by)).then(function (j) { return window.TFRecord.killDays(j, by); });
+  }
+  /** The recorded kills of a creature by its name in the library, a plural. The kill statistics write a few in the singular ("Black Knight"): an unknown name is asked for once more like that. */
+  function creatureKills(name, query) {
+    var many = String(name).toLowerCase(), one = window.TFFollow ? window.TFFollow.rules.singular(many) : many;
+    function kills(x) { return api("killstats/creatures/" + encodeURIComponent(x) + query); }
+    return kills(many).catch(function (e) { if (e.kind !== "notfound" || one === many) throw e; return kills(one); }).then(withNewestBoost);
+  }
+  function withNewestBoost(j) {
+    if (!CFG.killDayOffset) return j;
+    var one = window.TFFollow ? window.TFFollow.rules.singular : String, P = window.TFPictures;
+    function same(a, b) { var f = P && P.find("creatures", a); return one(normName(a)) === one(normName(b)) || !!f && f === P.find("creatures", b); }
+    return api("boosted?kind=creature&order=desc&limit=14").then(function (b) { return window.TFRecord.newestBoost(j, b.data, same); }, function () { return j; });
   }
   function ask(path) {
     if (isStatic()) return staticApi(path);
@@ -667,11 +690,11 @@
   /** Table; columns: {label, get(row) -> node|text, num, phone}. First column is a row header. Stacks into cards or lines on phones. */
   function table(cols, rows, caption) {
     var css = linesClass(cols), lines = css !== "data-table";
-    var thead = h("thead", null, h("tr", null, cols.map(function (c) { return h("th", { scope: "col", class: c.num ? "num" : null, text: c.label }); })));
+    var thead = h("thead", null, h("tr", null, cols.map(function (c) { return h("th", { scope: "col", class: [c.num ? "num" : "", c.rank ? "col-rank" : ""].filter(Boolean).join(" ") || null, text: c.label }); })));
     var tbody = h("tbody", null, rows.length ? rows.map(function (r) {
       return h("tr", null, cols.map(function (c, i) {
         var v = c.get(r);
-        return h(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, class: [c.num ? "num" : "", linePlace(c, i, lines, v)].filter(Boolean).join(" ") || null, "data-label": c.label }, v == null || v === "" ? "–" : v);
+        return h(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, class: [c.num ? "num" : "", c.rank ? "col-rank" : "", linePlace(c, i, lines, v)].filter(Boolean).join(" ") || null, "data-label": c.label }, v == null || v === "" ? "–" : v);
       }));
     }) : h("tr", null, h("td", { class: "empty-row", colspan: String(cols.length), text: t("js.empty") })));
     return h("div", { class: "table-scroll" }, h("table", { class: css }, caption ? h("caption", { class: "sr-only", text: caption }) : null, thead, tbody));
@@ -714,7 +737,7 @@
     }
     var css = linesClass(cols), lines = css !== "data-table";
     var firstDir = function (c) { return c.firstDir === "desc" ? -1 : 1; };
-    var cls = function (c, extra) { return [c.num ? "num" : "", c.more ? "col-more" : "", extra || ""].filter(Boolean).join(" ") || null; };
+    var cls = function (c, extra) { return [c.num ? "num" : "", c.rank ? "col-rank" : "", c.more ? "col-more" : "", extra || ""].filter(Boolean).join(" ") || null; };
     var thead = h("thead", null, h("tr", null, cols.map(function (c) {
       var on = !!(c.key && c.key === key);
       var th = h("th", { scope: "col", class: cls(c, on ? "sorted" : ""), "aria-sort": c.key ? (on ? (dir > 0 ? "ascending" : "descending") : "none") : null });
@@ -1211,7 +1234,7 @@
   window.TFStats = {
     LOCALE: LOCALE, about: about, aboutTime: aboutTime, clock: clock, phone: phone, add: add, api: api, apiValue: apiValue, ApiError: ApiError, apiParam: apiParam, available: available, badge: badge, barChart: barChart,
     barList: barList, calDate: calDate, catName: catName, change: change, charLink: charLink, chartBlock: chartBlock, chartFrame: chartFrame, clear: clear, compact: compact,
-    countLine: countLine, creaturePic: creaturePic, dateText: dateText, day: day, dayLong: dayLong, daysBetween: daysBetween, duration: duration, empty: empty, enc: enc,
+    countLine: countLine, creatureKills: creatureKills, withNewestBoost: withNewestBoost, creaturePic: creaturePic, dateText: dateText, day: day, dayLong: dayLong, daysBetween: daysBetween, duration: duration, empty: empty, enc: enc,
     errorBox: errorBox, freshness: freshness, freshText: freshText, gapPattern: gapPattern, h: h, hours: hours, icon: icon, isStatic: isStatic, legendItem: legendItem,
     lineChart: lineChart, liveHref: liveHref, liveWorld: liveWorld, loading: loading, net: net, niceScale: niceScale, normName: normName, num: num, one: one, page: page,
     pageHref: pageHref, pager: pager, params: params, paths: paths, pct: pct, pctText: pctText, periodLabel: periodLabel, plural: plural, rangeNav: rangeNav,

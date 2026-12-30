@@ -260,7 +260,7 @@
         function other() {
         var fromToday = r && nextSave(typeof r.dataAt === "number" ? r.dataAt : r.fetchedAt) > Date.now();   // an answer from before the last server save names yesterday's
         var boosted = !fromToday || !b || !b.name ? null : hit ? b.race === hit.race : FL.keyOf({ kind: "creature", name: b.name }) === FL.keyOf(x);
-        return soft(api("killstats/creatures/" + S.enc((hit ? hit.name : x.name).toLowerCase()) + "?period=30d")).then(function (j) {
+        return soft(queue(function () { return S.creatureKills(hit ? hit.name : x.name, "?period=30d"); })).then(function (j) {
           if (!hit && !j) throw S.ApiError(r ? "notfound" : "network");
           return R.creature(hit ? hit.name : x.name, hit ? hit.race : x.id, j && j.data, boosted);
         });

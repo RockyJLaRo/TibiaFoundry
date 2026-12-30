@@ -1438,7 +1438,7 @@
           worldSelect(world, function (w) { go({ world: w }); })));
         root.appendChild(h("p", { class: "field-hint", text: t("trk.guild.rankNote." + kind) }));
         root.appendChild(j.data.length ? table([
-          { label: t("trk.col.position"), num: true, get: function (r) { return num(r.place); } },
+          { label: t("trk.col.position"), num: true, rank: true, get: function (r) { return num(r.place); } },
           { label: t("trk.guild.col.guild"), get: function (r) { return guildLink(r.guild); } },
           { label: t("trk.col.world"), get: function (r) { return worldLink(r.guild.world); } },
           kind === "tenure" ? { label: t("trk.col.character"), get: function (r) { return charLink(r.character); } } : null,
@@ -1664,7 +1664,7 @@
         list.push(h("p", { class: "trk-pager" },
           cursor ? h("a", { class: "btn btn-small", href: page1, text: t("trk.firstPage") }) : null,
           j.meta.next_cursor ? h("a", { class: "btn btn-small", href: "?" + base.toString() + (base.toString() ? "&" : "") + "cursor=" + encodeURIComponent(j.meta.next_cursor) + at, text: t("trk.nextPage") }) : null));
-        var allSec = section(t("trk.kill.allTitle"), list, per ? t("trk.kill.dayLine", { day: dateText(per.day), n: num(j.meta.creatures), worlds: num(per.worlds) }) : null);
+        var allSec = section(t("trk.kill.allTitle"), list, per ? t(world ? "trk.kill.dayLineWorld" : "trk.kill.dayLine", { day: dateText(per.day), n: num(j.meta.creatures), worlds: num(per.worlds), world: world }) : null);
         allSec.id = "all-creatures";
         root.appendChild(allSec);
         root.appendChild(about([killCoverage(s), per ? h("p", { text: t("trk.kill.periodLine", { day: dateText(per.day), from: when(per.start), to: when(per.end), worlds: num(per.worlds), n: num(j.meta.creatures) }) }) : null,
@@ -1687,7 +1687,16 @@
   function killCreature(race) {
     var world = WORLD, KILL_PERIODS = ["30d", "90d", "365d", "all"], asked = KILL_PERIODS.indexOf(params.get("period")) >= 0 ? params.get("period") : null, period = asked || (isStatic() ? "30d" : "90d");
     run(function () {
-      return api("killstats/creatures/" + encodeURIComponent(race) + "?period=" + period + (world ? "&world=" + encodeURIComponent(world) : "")).then(function (j) {
+      return api("killstats/creatures/" + encodeURIComponent(race) + "?period=" + period + (world ? "&world=" + encodeURIComponent(world) : "")).catch(function (e) {
+        if (e.kind !== "notfound") throw e;   // the library's "black knights" are "Black Knight" in the kill statistics
+        return raceOf(race).then(function (found) {
+          if (!found || found.toLowerCase() === race.toLowerCase()) throw e;
+          var there = new URLSearchParams(location.search);
+          there.set("race", found);
+          location.replace("?" + there.toString() + location.hash);
+          return new Promise(function () { /* the page is on its way */ });
+        });
+      }).then(window.TFStats.withNewestBoost).then(function (j) {
         var d = j.data;
         clear(root);
         document.title = d.race + " – " + document.title;
@@ -1900,7 +1909,7 @@
         clear(root);
         document.title = d.name + " – " + document.title;
         root.appendChild(tabs);
-        root.appendChild(h("p", null, h("a", { href: boostedHref(kind), text: "← " + t("trk.boost.back." + kind) })));
+        root.appendChild(h("p", { class: "trk-back" }, h("a", { href: boostedHref(kind) }, icon("arrow-left"), " ", t("trk.boost.back." + kind))));
         root.appendChild(h("div", { class: "trk-profile-head trk-creature-head" }, creaturePic(d.name, "xl"), h("div", null, h("h2", { class: "trk-section-title", text: d.name }),
           h("p", { class: "field-hint", text: t("trk.boost.kind." + kind) + (d.kill_race ? " · " : "") }, d.kill_race ? h("a", { href: killsHref("race=" + encodeURIComponent(d.kill_race)) }, t("trk.boost.killLink")) : null), kind === "creature" ? libraryLink(d.name) : null)));
         root.appendChild(tiles([[t("trk.boost.col.count"), num(s.count), t("trk.boost.countNote")], [t("trk.boost.col.first"), dateText(s.first)], [t("trk.boost.col.last"), dateText(s.last)],
@@ -1914,7 +1923,7 @@
             t("trk.boost.coverageShort", { from: dateText(cov.earliest), to: dateText(cov.latest), missing: num(cov.missing_days) })));
         }
         root.appendChild(section(t("trk.boost.appearances") + " (" + num(d.appearances.length) + ")", table([
-          { label: "#", num: true, get: function (r) { return num(d.appearances.indexOf(r) + 1); } },
+          { label: "#", num: true, rank: true, get: function (r) { return num(d.appearances.indexOf(r) + 1); } },
           { label: t("trk.col.day"), get: function (r) { return dateText(r.day); } },
           { label: t("trk.boost.col.gap"), num: true, get: function (r) { var i = d.appearances.indexOf(r); return i ? num(Math.round((Date.parse(r.day) - Date.parse(d.appearances[i - 1].day)) / 86400000)) : "–"; } },
           { label: t("trk.boost.col.source"), get: function (r) { return t("trk.boost.conf." + r.confidence); } }], d.appearances, t("trk.boost.appearances")), t("trk.boost.appearancesNote")));
@@ -2213,7 +2222,7 @@
         clear(root);
         document.title = d.name + " – " + document.title;
         root.appendChild(viewSwitch("history", liveHref("house/" + world + "/" + id), null));
-        root.appendChild(h("p", null, h("a", { href: (paths().houses || "houses/") + "?world=" + encodeURIComponent(world) + apiParam(), text: "← " + t("trk.houses.back", { world: world }) })));
+        root.appendChild(h("p", { class: "trk-back" }, h("a", { href: (paths().houses || "houses/") + "?world=" + encodeURIComponent(world) + apiParam() }, icon("arrow-left"), " ", t("trk.houses.back", { world: world }))));
         root.appendChild(h("div", { class: "trk-head framed" }, h("h2", { class: "trk-name", text: d.name }), h("p", { class: "trk-sub" }, d.town, " · ", worldLink(d.world))));
         root.appendChild(tiles([[t("trk.col.size"), d.size == null ? "–" : num(d.size)], [t("trk.col.rent"), d.rent == null ? "–" : num(d.rent)], d.beds == null ? null : [t("trk.col.beds"), num(d.beds)]]));
         // The house as Tibia.com shows it now; the recorded state beside it only when that cannot be read, with the day it is from.

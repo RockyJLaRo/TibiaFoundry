@@ -886,7 +886,7 @@
   V.houses = function (p, ctx) {
     var towns = APIcfg.towns || ["Thais"];
     var world = p.world, town = towns.filter(function (x) { return x.toLowerCase() === p.town.toLowerCase(); })[0] || p.town;
-    ctx.title(t("js.toolHouses") + " – " + town);
+    ctx.title(t("js.toolHouses") + " – " + town + ", " + world);
     var controls = h("div", { class: "controls" },
       worldSelect(world, function (w) { location.hash = route("houses/" + w + "/" + town); }, ctx.signal),
       selectField(t("js.town"), towns.map(function (x) { return [x, x]; }), town, function (x) { location.hash = route("houses/" + world + "/" + x); }));
@@ -1095,8 +1095,7 @@
   function creatureKills(name, signal) {
     var S = window.TFStats, box = h("div");
     if (!tracked() || !S || !S.available()) return box;
-    var race = name.toLowerCase();
-    S.api("killstats/creatures/" + encodeURIComponent(race) + "?period=30d").then(function (j) {
+    S.creatureKills(name, "?period=30d").then(function (j) {
       var d = j.data, known = d.series.filter(function (x) { return x.killed != null; }), marks = {};
       if (signal.aborted || !known.length) return;
       d.boosted_days.forEach(function (x) { marks[x] = true; });
@@ -1135,13 +1134,23 @@
         creatureKills(c.name, ctx.signal),
         section(t("js.traits"), dl([[t("js.paralysable"), yesNo(c.be_paralysed)], [t("js.summonable"), c.be_summoned ? t("js.manaCost", { n: num(c.summoned_mana) }) : t("js.no")],
           [t("js.convincible"), c.be_convinced ? t("js.manaCost", { n: num(c.convinced_mana) }) : t("js.no")], [t("js.seesInvisible"), yesNo(c.see_invisible)]])),
-        c.behaviour ? section(t("js.behaviour"), h("p", { class: "prose", lang: "en", text: tidy(c.behaviour) })) : null,
-        c.description ? section(t("js.description"), h("p", { class: "pre prose", lang: "en", text: tidy(c.description) })) : null,
+        c.behaviour ? section(t("js.behaviour"), h("p", { class: "prose", lang: "en" }, libraryText(c.behaviour))) : null,
+        c.description ? section(t("js.description"), h("p", { class: "pre prose", lang: "en" }, libraryText(c.description))) : null,
         sourceLine(r)
       ];
     });
   };
   // A plain wikitable of the facts (no template guessing): editors move the values into the template they use.
+  /** A text of Tibia.com's library: it can hold links to other creatures, which lead to their page here. Everything else goes through the same allow-list as the news. */
+  function libraryText(text) {
+    var out = SAN.fragment(tidy(text), document);
+    out.querySelectorAll("a").forEach(function (a) {
+      var u = new URL(a.href), race = u.searchParams.get("race");
+      if (/(^|\.)tibia\.com$/.test(u.hostname) && u.searchParams.get("subtopic") === "creatures" && /^[a-z0-9]+$/i.test(race || "")) a.replaceWith(link("creature/" + race.toLowerCase(), a.textContent));
+      else a.appendChild(h("span", { class: "sr-only", text: " " + t("js.newTab") }));
+    });
+    return out;
+  }
   function creatureWiki(c, loot) {
     return factsWiki([["Name", c.name], ["Hit points", c.hitpoints], ["Experience", c.experience_points], ["Immune to", (c.immune || []).join(", ")],
       ["Strong against", (c.strong || []).join(", ")], ["Weak against", (c.weakness || []).join(", ")],
@@ -1242,7 +1251,7 @@
       var parts = [h("p", { class: "cross-link" }, link("spells", [icon("arrow-left"), " ", t("js.allSpells")])),
         h("div", { class: "view-head" }, h("div", { class: "with-logo" }, spellIcon(s.image_url), h("h2", { class: "view-title", text: s.name })),
         h("div", { class: "head-actions" }, i.formula ? copyButton(i.formula, t("js.copyFormula")) : null, sharePage("spells", p.id)))];
-      if (s.description) parts.push(h("p", { lang: "en", text: tidy(s.description) }));
+      if (s.description) parts.push(h("p", { lang: "en" }, libraryText(s.description)));
       if (s.has_spell_information) parts.push(section(t("js.spellInfo"), box));
       if (s.has_rune_information) parts.push(section(t("js.runeInfo"), dl([[t("js.vocation"), spellVocations(rune.vocation)],
         [t("js.damageType"), rune.damage_type ? element(rune.damage_type) : null], [t("js.level"), num(rune.level)], [t("js.magicLevel"), num(rune.magic_level)]])));
@@ -1284,15 +1293,19 @@
     });
   };
 
+  // Tibia.com's lists cut the messages of its ticker, often in the middle of a word: they end at the last whole word here, and lead to the full text.
+  function isCut(n) { return n.type === "ticker" && /\.\.\.$/.test(n.news || ""); }
+  function headlineOf(n) { return isCut(n) ? tidy(n.news).replace(/\s*\S*\.\.\.$/, " …") : SAN.text(tidy(n.news)); }
+
   function newsList(items, compact) {
     return h("ul", { class: "news-list" + (compact ? " compact" : "") }, items.map(function (n) {
       var isTicker = n.type === "ticker";
-      var headline = tidy(n.news);
+      var headline = headlineOf(n);
       return h("li", { class: "news-item news-" + (n.category || "other") },
         h("p", { class: "news-meta" }, h("time", { datetime: n.date, text: fmtDate(n.date) }), " · ", h("span", { text: t("js.cat." + (n.category || "other")) }), isTicker ? " · " + t("js.ticker") : ""),
         isTicker ? h("p", { class: "news-ticker", lang: "en", text: headline }) :
           h("h3", { class: "news-title", lang: "en" }, link("news/" + n.id, headline, { href: (TF.site.paths && TF.site.paths.tibiaHash || "") + route("news/" + n.id) })),
-        h("p", { class: "news-links" }, isTicker ? null : link("news/" + n.id, t("js.read"), { href: (TF.site.paths && TF.site.paths.tibiaHash || "") + route("news/" + n.id), "aria-label": t("js.readNamed", { title: headline }) })));
+        h("p", { class: "news-links" }, isTicker && !isCut(n) ? null : link("news/" + n.id, t("js.read"), { href: (TF.site.paths && TF.site.paths.tibiaHash || "") + route("news/" + n.id), "aria-label": t("js.readNamed", { title: headline }) })));
     }));
   }
 
@@ -1324,7 +1337,7 @@
         { key: "date", label: t("js.date"), type: "date", render: function (n) { return h("time", { datetime: n.date, text: fmtDate(n.date) }); } },
         { key: "category", label: t("js.category"), get: function (n) { return t("js.cat." + (n.category || "other")); } },
         { key: "type", label: t("js.type"), get: function (n) { return t("js.newsType." + (n.type || "news")); } },
-        { key: "news", label: t("js.headline"), render: function (n) { return n.type === "ticker" ? h("span", { lang: "en", text: tidy(n.news) }) : link("news/" + n.id, tidy(n.news), { lang: "en" }); } }], rows: items, pageSize: 100 });
+        { key: "news", label: t("js.headline"), render: function (n) { return n.type === "ticker" && !isCut(n) ? h("span", { lang: "en", text: headlineOf(n) }) : link("news/" + n.id, headlineOf(n), { lang: "en" }); } }], rows: items, pageSize: 100 });
       return [h("h2", { class: "view-title", text: t("js.toolArchive") }), controls, tbl, sourceLine(r)];
     }, controls);
   };
@@ -1332,14 +1345,15 @@
   V["news-article"] = function (p, ctx) {
     ctx.title(t("js.toolNews"));
     return ctx.load("newsarticle", [p.id], function (r) {
-      var n = r.data.news;
-      ctx.title(n.title || t("js.toolNews"));
+      var n = r.data.news, title = SAN.text(tidy(n.title));   // "Demon&#39;s Lullaby"
+      ctx.title(title || t(n.type === "ticker" ? "js.newsType.ticker" : "js.toolNews"));
       var body = h("div", { class: "article-body", lang: "en" });
       body.appendChild(SAN.fragment(tidy(n.content_html || ""), document));
       if (!body.textContent.trim() && n.content) body.appendChild(h("p", { class: "pre", text: tidy(n.content) }));
+      body.querySelectorAll("a").forEach(function (a) { if (!a.textContent.trim() && !a.querySelector("img[alt]:not([alt=''])")) a.setAttribute("aria-label", a.hostname.replace(/^www\./, "") + " " + t("js.newTab")); });
       return [h("article", { class: "article" },
         h("p", { class: "news-meta" }, h("time", { datetime: n.date, text: fmtDate(n.date) }), " · ", t("js.cat." + (n.category || "other"))),
-        h("h2", { class: "view-title", lang: "en", text: tidy(n.title || "") }), body,
+        title ? h("h2", { class: "view-title", lang: "en", text: title }) : h("h2", { class: "view-title", text: t(n.type === "ticker" ? "js.newsType.ticker" : "js.toolNews") }), body,
         h("p", null, link("news", t("js.allNews"), { class: "btn btn-small btn-quiet" }))),
         sourceLine(r)];
     });
