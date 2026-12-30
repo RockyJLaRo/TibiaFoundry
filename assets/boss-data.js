@@ -152,13 +152,13 @@
     return w;
   }
   /**
-   * The places of a boss as pictures of 160 by 100 fields around the first of them: places near each other share one. Under the ground every floor has the same picture, that of the ground above.
+   * The places of a boss as pictures of 160 by 100 fields around the first of them: places near each other share one. The satellite picture shows all floors above the ground at once; under it every floor has its own.
    * Returns [{at, marks: [{at, n, x, y}]}]; x and y: where the cross stands, in percent of the picture; n: the number of the place.
    */
   function maps(places) {
     var out = [];
     (places || []).forEach(function (at, i) {
-      var p = out.filter(function (o) { return Math.min(7, o.at[2]) === Math.min(7, at[2]) && Math.abs(at[0] - o.at[0]) <= 72 && Math.abs(at[1] - o.at[1]) <= 42; })[0];
+      var p = out.filter(function (o) { return (o.at[2] === at[2] || Math.max(o.at[2], at[2]) < 8) && Math.abs(at[0] - o.at[0]) <= 72 && Math.abs(at[1] - o.at[1]) <= 42; })[0];
       if (!p) out.push(p = { at: at, marks: [] });
       p.marks.push({ at: at, n: i + 1, x: 50 + (at[0] - p.at[0]) / 1.6, y: 50 + (at[1] - p.at[1]) });
     });

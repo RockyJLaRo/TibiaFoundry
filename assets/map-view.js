@@ -13,7 +13,7 @@
  *   - own tiles of 512 fields without loss, kept across floors (the original empties its cache with every floor) and tried again when
  *     one fails; the neighbouring floors are fetched ahead;
  *   - sharp on every screen: it draws in device pixels with whole numbers of them per field, so there are no seams and no uneven fields;
- *   - it draws only when something changed (the original redraws in an endless loop);
+ *   - it asks for the next picture only while something moves (the original asks with every frame, also at rest);
  *   - pointer events: one finger moves, two zoom, a flick glides; wheel steps add up, so a trackpad does not race;
  *   - steps between the original's zooms, and two that show the whole world;
  *   - the ground floor shines through the other floors where nothing is;
@@ -289,7 +289,7 @@
         const r = drawItem(item, x, y);
         ctx.globalAlpha = 1;
         hits.push({ x: x, y: y, w: r, h: r, item: item });
-        if (item.name && item.kind !== "marker" && (near || item.kind === "boss" && css >= 2) && (item.kind !== "house" || css >= 12)) labels.push({ text: (item.label || item.name) + (away ? "  (" + R.floorText(item.z) + ")" : ""), px: 12, font: fontOf(12), x: x, y: y + r + dpr, below: true, item: item });
+        if (item.name && item.kind !== "marker" && (near || item.kind === "boss" && css >= 2) && (item.kind !== "house" || css >= 12)) labels.push({ text: (item.label || item.name) + (item.here && item.here.length > 1 ? "  +" + (item.here.length - 1) : "") + (away ? "  (" + R.floorText(item.z) + ")" : ""), px: 12, font: fontOf(12), x: x, y: y + r + dpr, below: true, item: item });
       };
       layers.forEach((layer) => {
         if (!layer.on) return;

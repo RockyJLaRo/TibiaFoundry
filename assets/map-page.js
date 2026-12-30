@@ -132,12 +132,19 @@
     }).catch((e) => { reading = null; throw e; });
   }
   let bosses = null;
+  /** Bosses of the same spot (the Dream Scar has seven) are drawn as one: the likeliest today, with their number; the card names the others. */
+  function drawBosses(list) {
+    const spots = new Map();
+    list.forEach((b) => { const k = R.plain(b); if (!spots.has(k)) spots.set(k, []); spots.get(k).push(b); });
+    const first = Array.from(spots.values(), (all) => { all.sort((a, b) => (b.chance || 0) - (a.chance || 0)); all.forEach((b) => { b.here = all; }); return all[0]; });
+    view.layer("bosses", floorsOf(first), shown.has("bosses"), null, true);
+  }
   function readBosses() {
     return bosses || (bosses = file("bosses").then((list) => {
       const out = [];
-      list.forEach((b) => b.at.forEach((p) => out.push({ kind: "boss", name: b.name, key: b.key, place: b.place, pic: b.pic, x: p[0], y: p[1], z: p[2], sub: -1 })));
+      list.forEach((b) => b.at.forEach((p) => out.push({ kind: "boss", name: b.name, key: b.key, place: b.place, pic: b.pic, by: b.by || "wiki", near: b.near, x: p[0], y: p[1], z: p[2], sub: -1 })));
       counts.bosses = list.length;
-      view.layer("bosses", floorsOf(out), shown.has("bosses"), null, true);
+      drawBosses(out);
       return out;
     }).catch((e) => { bosses = null; throw e; }));
   }
@@ -215,6 +222,7 @@
       list.forEach((b) => { b.chance = by[b.key]; b.label = b.chance == null ? null : b.name + "  " + (b.chance > 0 && b.chance < 0.01 ? "< " + percent.format(0.01) : percent.format(b.chance)); });
       const once = {};
       likely = list.filter((b) => b.chance > 0.05 && !once[b.key] && (once[b.key] = true)).sort((a, b) => b.chance - a.chance).slice(0, 6);
+      drawBosses(list);
       view.redraw();
       drawLayers();
       if (chosen && chosen.item && chosen.item.kind === "boss") drawCard();
@@ -391,6 +399,7 @@
     if (x && x.kind === "boss") {
       facts.push(x.place);
       if (x.chance != null) facts.push(h("strong", { text: t("map.t.chance", { p: x.label.slice(x.name.length + 2), world: world() }) }));
+      if (x.here.length > 1) facts.push(h("span", null, t("map.t.here") + " ", x.here.filter((b) => b !== x).map((b, i) => [i ? ", " : "", h("button", { type: "button", class: "map-link", onclick: () => choose(b, b) }, b.label || b.name)])));
       links.push(h("a", { href: cfg.bosses + "?boss=" + encodeURIComponent(x.name) + "&world=" + encodeURIComponent(world()), text: t("map.t.toBoss", { world: world() }) }));
     }
     if (c.ground) facts.push(c.ground.kind === "walk" ? t("map.t.walk", { n: c.ground.speed }) : t(c.ground.kind === "wall" ? "map.t.noWalk" : "map.t.unknown"));
@@ -405,7 +414,7 @@
       h("p", { class: "map-where" }, h("code", { text: R.plain(c) }), h("small", { text: "TibiaWiki: " + R.wiki(c) })),
       h("p", { class: "map-actions" }, button("copy", "copy", t("map.t.copy"), (e) => copy(e.currentTarget, R.plain(c))), button("link", "link", t("map.t.link"), (e) => copy(e.currentTarget, shareLink(c))),
         mine ? button("drop", "x", t("map.t.remove"), () => { own = own.filter((o) => o !== mine); if (x === mine) c.item = null; keepOwn(); drawCard(); }) : button("save", "bookmark", t("map.t.save"), () => saveForm(title))),
-      x ? h("p", { class: "map-small", text: t("map.t.from." + (x.from || (x.sent ? "sent" : x.town === true ? "marker" : x.kind))) }) : null);
+      x ? h("p", { class: "map-small", text: (x.kind === "boss" ? t("map.t.placeBy." + x.by) + " " + (x.near ? t("map.t.placeBy.near") + " " : "") : "") + t("map.t.from." + (x.from || (x.sent ? "sent" : x.town === true ? "marker" : x.kind))) }) : null);
     // It grows by what is known a moment later: the place stays in the middle of the rest, unless the visitor has moved the map meanwhile.
     if (phone() && c.until > performance.now() && card.offsetHeight !== covered) { covered = card.offsetHeight; view.cover(covered); view.go(c); }
     if (held) { const el = card.querySelector('[data-do="' + held + '"]') || card.querySelector("button"); if (el) el.focus(); }

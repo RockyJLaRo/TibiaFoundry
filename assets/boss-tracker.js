@@ -606,12 +606,12 @@
         fact(t("boss.t.col.last"), ago(b, w), b.last == null ? "" : date(b.last)), wait && wait.median != null ? fact(t("boss.t.tile.half"), wait.median === 0 ? t("boss.t.when.today") : date(w.today + wait.median), t("boss.t.tile.halfNote")) : null,
         fact(t("boss.t.rhythm.label"), t("boss.t.rhythm." + b.rhythm), t("boss.t.rhythm.note." + b.rhythm)), fact(t("boss.t.trust.title"), trust(b.trust), trustWhy(b))));
   }
-  /** Where it appears: sections of the game's satellite map with a cross, and the way to the whole map. The client has no map below the ground, so the ground above is shown and the note says how deep the place is. */
+  /** Where it appears: sections of the game's map with a cross, and the way to the whole map: the satellite map above the ground, the floor itself (from the map page's tiles) under it. */
   function placeMaps(b, most) {
     var maps = R.maps(b.info.at), many = (b.info.at || []).length > 1, base = window.TFPictures && window.TFPictures.base;
     if (!maps.length || !base) return null;
     return h("div", { class: "bt-maps" }, maps.slice(0, most).map(function (m) {
-      return h("figure", { class: "bt-map" }, h("div", { class: "bt-mapbox" }, h("img", { src: base + "maps/" + m.at.join("-") + ".jpg", width: 320, height: 200, loading: "lazy", decoding: "async", alt: t("boss.t.mapAlt", { boss: b.name, place: b.info.place || "" }) }),
+      return h("figure", { class: "bt-map" }, h("div", { class: "bt-mapbox" }, h("img", { src: base + "maps/" + m.at.join("-") + (m.at[2] > 7 ? ".webp" : ".jpg"), width: 320, height: 200, loading: "lazy", decoding: "async", alt: t("boss.t.mapAlt", { boss: b.name, place: b.info.place || "" }) }),
         m.marks.map(function (x) { return h("span", { class: "bt-spot", style: "left:" + x.x.toFixed(1) + "%;top:" + x.y.toFixed(1) + "%", "aria-hidden": "true" }, many ? h("b", { text: num(x.n) }) : null); })),
         h("figcaption", null, m.marks.map(function (x) {
           var z = x.at[2];
@@ -619,7 +619,10 @@
         })));
     }));
   }
-  function placeSection(b) { var maps = placeMaps(b); return maps && S.section(t("boss.t.where"), maps, t((b.info.at || []).length > 1 ? "boss.t.whereMany" : "boss.t.whereNote")); }
+  function placeSection(b) {
+    var maps = placeMaps(b), x = b.info;
+    return maps && S.section(t("boss.t.where"), maps, [t(x.at.length > 1 ? "boss.t.whereMany" : "boss.t.whereNote"), t("boss.t.placeBy." + (x.by || "wiki")), x.near ? t("boss.t.placeBy.near") : ""].join(" ").trim());
+  }
   /** The parts of a boss's page: with a number, or with a calendar. extra: a section of bosses.js (its boosted days). */
   function one(b, w, extra) {
     var top, parts = [];

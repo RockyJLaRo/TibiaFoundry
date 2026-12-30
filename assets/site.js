@@ -50,6 +50,11 @@
     clearTimeout(button._copyTimer);
     button._copyTimer = setTimeout(function () { label.textContent = button.dataset.label; button.classList.remove("copied"); }, 1800);
   }
+  // Safari does not focus a button or a box that is clicked. The pages count on it: the map's keys go on working, a list drawn anew keeps the focus where it was.
+  document.addEventListener("click", function (e) {
+    var button = e.target.closest && e.target.closest("button,summary,input[type=checkbox],input[type=radio]"), now = document.activeElement;
+    if (button && !button.disabled && now !== button && (!now || now.contains(button))) button.focus({ preventScroll: true });   // what has the focus instead is the page or a part of it around the button
+  }, true);
   document.addEventListener("click", function (e) {
     var button = e.target.closest && e.target.closest("[data-copy],[data-copy-from]");
     if (!button) return;
