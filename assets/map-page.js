@@ -471,11 +471,14 @@
 
   // ---------------------------------------------------------------- search
   let indexing = null, found = [], active = -1;
+  let trader = null;   // Rashid's entry: he is in no list of the client and moves to another town every day
   function index() {
-    if (all) return Promise.resolve(all);
+    if (all) { const now = rashid(); if (trader && now) trader.places = [now]; return Promise.resolve(all); }
     return indexing || (indexing = Promise.all([readPlaces(), file("markers").then(R.markers), readBosses().catch(() => [])]).then((d) => {
       const p = d[0], ownSubs = p.subs.filter((s) => s.x || p.npcs.some((n) => n.sub === s.sub)).map((s) => s.x ? s : Object.assign({}, s, middle(p.npcs.filter((n) => n.sub === s.sub))));
       all = R.entries([p.towns, ownSubs, p.npcs, d[2], p.houses, own.concat(sent)].concat(d[1]));
+      const today = rashid();
+      if (today) all.push(trader = R.entries([[today]])[0]);
       return all;
     }).catch((e) => { indexing = null; throw e; }));
   }
@@ -505,7 +508,7 @@
     empty.hidden = !problem;
     empty.textContent = problem || "";
     results.replaceChildren(...(problem ? [] : found).map((f, i) => {
-      const x = f.places && f.places[0], where = x ? [t("map.t.kind." + kindOf(x)), x.kind === "house" ? x.town : x.kind === "boss" ? x.place : x.kind === "area" ? x.also : inArea(x.sub, x.z), f.places.length > 1 ? t("map.t.times", { n: f.places.length }) : null].filter(Boolean).join(", ") : t("map.t.goTo");
+      const x = f.places && f.places[0], where = x ? [t("map.t.kind." + kindOf(x)), x.kind === "house" ? x.town : x.kind === "boss" ? x.place : x.kind === "area" ? x.also : x.from === "rashid" ? x.text : inArea(x.sub, x.z), f.places.length > 1 ? t("map.t.times", { n: f.places.length }) : null].filter(Boolean).join(", ") : t("map.t.goTo");
       return h("li", { role: "option", id: "map-r" + i, "aria-selected": "false", onpointerdown: (e) => e.preventDefault(), onclick: () => take(i) }, h("span", { class: "map-dot is-" + (x ? x.kind : "at"), "aria-hidden": "true" }), h("span", null, h("strong", { text: x ? f.e.name : R.plain(f.at) }), h("small", { text: where })));
     }));
     showResults(!problem && found.length > 0);
