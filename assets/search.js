@@ -250,17 +250,19 @@
   function words(file) { return file ? String(file).replace(/-/g, " ") : ""; }
   /**
    * assets/search.json as items per type: creature {name, race, pic, hp, xp} (kills: only in the kill statistics), boss, item {n: how
-   * many creatures drop it}, spell {name, id, words}, house {name, id, town, hall}. alt: the singular, from the picture's name.
+   * many creatures drop it}, spell {name, id, words}, house {name, id, town, hall}. alt: the singular, from the picture's name. show: the
+   * moving picture of a creature, where there is one.
    */
   function fromIndex(d) {
     d = d || {};
     function pics(kind, f) { return f ? kind + "/" + f : ""; }
+    function show(f) { return pics((d.still || []).indexOf(f) < 0 ? "moving" : "creatures", f); }
     var houses = [];
     Object.keys(d.houses || {}).forEach(function (town) { d.houses[town].forEach(function (x) { houses.push({ name: x[1], id: String(x[0]), town: town, hall: !!x[2] }); }); });
     return {
-      creature: (d.creatures || []).map(function (x) { return { name: x[0], race: x[1], alt: words(x[2]), pic: pics("creatures", x[2]), hp: x[3], xp: x[4] }; })
-        .concat((d.races || []).map(function (x) { return { name: title(x[0]), alt: words(x[1]), pic: pics("creatures", x[1]), kills: true }; })),
-      boss: (d.bosses || []).map(function (x) { return { name: x[0], alt: words(x[1]), pic: pics("creatures", x[1]) }; }),
+      creature: (d.creatures || []).map(function (x) { return { name: x[0], race: x[1], alt: words(x[2]), pic: pics("creatures", x[2]), show: show(x[2]), hp: x[3], xp: x[4] }; })
+        .concat((d.races || []).map(function (x) { return { name: title(x[0]), alt: words(x[1]), pic: pics("creatures", x[1]), show: show(x[1]), kills: true }; })),
+      boss: (d.bosses || []).map(function (x) { return { name: x[0], alt: words(x[1]), pic: pics("creatures", x[1]), show: show(x[1]) }; }),
       item: (d.items || []).map(function (x) { return { name: x[0], alt: words(x[1]), pic: pics("items", x[1]), n: x[2] }; }),
       spell: (d.spells || []).map(function (x) { return { name: x[0], id: x[3] === 0 ? "" : x[1], words: x[2], image: x[3] === 0 ? "" : "https://static.tibia.com/images/library/" + x[1] + ".png" }; }),
       house: houses,
@@ -648,7 +650,7 @@
     /** The picture of a find: the game's own, a spell's icon, a page's symbol, or a symbol of its kind. */
     var ICONS = { character: "user", guild: "users", world: "globe", house: "house", creature: "paw-print", boss: "crown", item: "package", spell: "wand-sparkles", page: "arrow-right", wiki: "book-open" };
     function picture(o) {
-      var box = el("span", "search-option-pic"), src = o.item.pic ? (find.images || "") + o.item.pic + ".webp" : o.item.image || "";
+      var box = el("span", "search-option-pic"), file = o.item.show || o.item.pic, src = file ? (find.images || "") + file + ".webp" : o.item.image || "";
       box.setAttribute("aria-hidden", "true");
       function symbol() {
         var NS = "http://www.w3.org/2000/svg", svg = doc.createElementNS(NS, "svg"), use = doc.createElementNS(NS, "use");

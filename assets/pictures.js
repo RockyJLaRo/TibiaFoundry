@@ -3,8 +3,8 @@ window.TF_PICTURES={"creatures":["a-weak-spot","abyssador","abyssal-calamary","a
  * Game pictures: finds the picture of a creature or an item by the name a data source uses for it, singular or plural
  * ("grim reaper", "Grim Reapers"). build_site.py writes window.TF_PICTURES (src/library/pictures.json and icons.json) in front
  * of this file; the pictures are published under img/game/: items and some creatures rendered from the Tibia client (tools/site-graphics), most creatures
- * from a collection of animated ones (tools/use_creature_gifs.py). A creature shown large moves; in lists it stands still, and everywhere for a visitor whose
- * device asks for less motion.
+ * from a collection of animated ones (tools/use_creature_gifs.py). They move wherever a creature is shown; the owner wants that for
+ * everybody, also where the device asks for less motion: Windows with its animation effects turned off does that, often only to be faster.
  *
  * A name without a picture gets an empty box, never the picture of something similar. Pictures are decoration beside a written
  * name, so they are hidden from assistive technology. Works in Node for the unit tests (module.exports = create).
@@ -38,10 +38,8 @@ window.TF_PICTURES={"creatures":["a-weak-spot","abyssador","abyssal-calamary","a
     return sets[kind][one] ? one : null;
   }
   function url(kind, name) { var f = find(kind, name); return f ? base + kind + "/" + f + ".webp" : null; }
-  /** Whether pictures may move on this device. */
-  function lively() { var w = doc && doc.defaultView; return !(w && w.matchMedia && w.matchMedia("(prefers-reduced-motion: reduce)").matches); }
-  /** The moving picture of a creature, or null when there is none or nothing should move. */
-  function moving(name) { var f = find("creatures", name); return f && !still[f] && lively() ? base + "moving/" + f + ".webp" : null; }
+  /** The moving picture of a creature, or null when there is none. */
+  function moving(name) { var f = find("creatures", name); return f && !still[f] ? base + "moving/" + f + ".webp" : null; }
 
   /**
    * The box with a picture. size: "" (32 px, for lists), "lg" (64 px) or "xl" (128 px, twice the original size, pixel by pixel).
@@ -70,13 +68,13 @@ window.TF_PICTURES={"creatures":["a-weak-spot","abyssador","abyssal-calamary","a
   function symbol(kind, key) { var f = (data[kind] || {})[key]; return f ? base + "items/" + f + ".webp" : null; }
 
   return {
-    slug: slug, find: find, url: url, moving: moving, lively: lively,
-    creature: function (name, size, fallback) { return box(url("creatures", name), size, fallback, size ? moving(name) : null); },
+    slug: slug, find: find, url: url, moving: moving,
+    creature: function (name, size, fallback) { return box(url("creatures", name), size, fallback, moving(name)); },
     item: function (name, size) { return box(url("items", name), size); },
     /** Any published picture by its path ("items/compass"). */
     /** Where the pictures are, for one that is no symbol (the map sections of the Boss Tracker). */
     base: base,
-    path: function (path, size) { return box(base + path + ".webp", size); },
+    path: function (path, size) { return box(base + path + ".webp", size, null, /^creatures\//.test(path) ? moving(path.slice(10)) : null); },
     /** A 32 px picture at an https address a data source gives (spell icons on Tibia.com). */
     external: function (address) { return box(null, "", address); },
     /** The weapon of a vocation as TibiaData writes it ("Elite Knight", "knights"), or null when it has none ("None"). */
